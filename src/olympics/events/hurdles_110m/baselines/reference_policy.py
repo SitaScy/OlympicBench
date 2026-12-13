@@ -1,4 +1,4 @@
-"""Reference baseline for 110m Hurdles: rhythmic fast sprinting gait with phase-locked approach."""
+"""110m hurdles controller with phased takeoff, lead-leg extension and trailing-leg tuck."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from olympics.sdk import AthletePolicy, G1StandingHelper
 _L_THIGH = 0.336
 _L_SHIN = 0.300
 
-_PARAMS: dict[str, float] = {
+_RUN_UP: dict[str, float] = {
     "z_stand": 0.5750551047413449,
     "z_run": 0.564,
     "ramp_s": 0.7800374814181938,
@@ -55,14 +55,128 @@ _PARAMS: dict[str, float] = {
     "arm_amp": 0.4,
     "arm_bias": 0.2254697218346776,
     "elbow_bend": 1.0273153490560503,
-    "h_dorsi": 0.24,
-    "h_front": 0.55,
-    "h_back": 0.30,
-    "k_plock": 0.34,
-    "d_to": 0.40556931852342193,
-    "ph_tgt": 0.29,
-    "df_max": 0.2973311968772935,
+    "k_plock": 0.75,
+    "d_to": 0.405,
+    "ph_tgt": 0.16,
+    "df_max": 0.29,
 }
+
+
+# The run-up starts from rest. Between barriers the runner needs shorter
+# steps to recover balance after a late takeoff, or a stronger push-off
+# when the lead leg has the whole swing available.
+_REALIGN = {
+    **_RUN_UP,
+    "vx_des": 3.15215,
+    "x_push": 0.17583,
+    "z_run": 0.56288,
+    "freq": 2.86704,
+    "k_plock": 0.0,
+    "k_vy": 0.04372,
+    "k_ry": 0.36717,
+    "k_p_td": 0.16953,
+    "k_p_st": 0.21907,
+    "k_d_td": 0.01375,
+    "k_d_st": 0.04685,
+    "k_r_st": 0.13944,
+    "k_dr_st": 0.0353,
+    "k_yaw": 0.29273,
+    "sw_width": 0.02486,
+    "ank_push": 0.147,
+    "k_rx": 0.15028,
+    "k_vx": 0.05349,
+    "waist_p": 0.10971,
+}
+
+_STRIDE = {
+    **_RUN_UP,
+    "vx_des": 3.46281,
+    "x_push": 0.195,
+    "z_run": 0.56178,
+    "freq": 2.74284,
+    "k_plock": 0.72058,
+    "ph_tgt": 0.05727,
+    "k_vy": 0.0246,
+    "k_ry": 0.42376,
+    "k_p_td": 0.21736,
+    "k_p_st": 0.19638,
+    "k_d_td": 0.01532,
+    "k_d_st": 0.04754,
+    "k_r_st": 0.11255,
+    "k_dr_st": 0.02934,
+    "k_yaw": 0.25577,
+    "sw_width": 0.0036,
+    "ank_push": 0.18701,
+    "k_rx": 0.13626,
+    "k_vx": 0.04723,
+    "waist_p": 0.13605,
+}
+
+_RECOVERY = {
+    **_RUN_UP,
+    "vx_des": 3.24604,
+    "x_push": 0.18033,
+    "z_run": 0.55903,
+    "freq": 2.79435,
+    "k_plock": 0.94592,
+    "ph_tgt": 0.19275,
+    "k_vy": 0.03605,
+    "k_ry": 0.36156,
+    "k_p_td": 0.22049,
+    "k_p_st": 0.16589,
+    "k_d_td": 0.01773,
+    "k_d_st": 0.0516,
+    "k_r_st": 0.13204,
+    "k_dr_st": 0.03841,
+    "k_yaw": 0.28606,
+    "sw_width": 0.02222,
+    "ank_push": 0.12274,
+    "k_rx": 0.16992,
+    "k_vx": 0.03851,
+    "waist_p": 0.11366,
+}
+
+# Joint offsets (rad) added to the feedback-controlled running gait every
+# 40 ms. Columns are hip pitch, knee and ankle pitch for lead, then trail.
+# Lift the lead thigh, extend the stance leg, tuck the trailing knee, then
+# return to the running targets. Interpolate from and back to zero.
+_FULL_SWING = (
+    (-0.1342, 0.8023, -0.3701, 0.0220, -0.1193, 0.0575),
+    (-0.8651, 1.3923, -0.1116, -0.1568, -0.1076, 0.5941),
+    (-0.6356, 0.9450, 0.4068, 0.3204, -0.5552, 0.3521),
+    (-0.4512, 0.1482, 0.0248, -0.0486, 0.2147, 0.0779),
+    (-0.4713, -0.1042, -0.1264, -0.0707, 0.1517, 0.4417),
+    (-0.1839, -0.5880, -0.1765, -0.2099, 1.0497, 0.3094),
+    (-0.6634, -0.4495, -0.5592, 0.1693, 0.0376, 0.1415),
+    (-0.2063, -0.3349, 0.0164, -0.3645, 0.7276, -0.0810),
+)
+
+_SHORT_SWING = (
+    (-0.1458, 0.8467, -0.4215, -0.0004, -0.1359, 0.1789),
+    (-0.9103, 1.2797, -0.1626, -0.2187, -0.1363, 0.6159),
+    (-0.6289, 0.8869, 0.3198, 0.2896, -0.5212, 0.3446),
+    (-0.4651, 0.1958, 0.0656, -0.1316, 0.2442, 0.0309),
+    (-0.5077, -0.1618, -0.1229, -0.0653, 0.1937, 0.4199),
+    (-0.1887, -0.5461, -0.1914, -0.2059, 1.0767, 0.2754),
+    (-0.6914, -0.5123, -0.5564, 0.2087, 0.0164, 0.1819),
+    (-0.2446, -0.3086, -0.0134, -0.4400, 0.7730, -0.1108),
+)
+
+_LANDING_STEP = 15  # 300 ms after takeoff the lead leg is supporting the runner.
+
+
+def _swing_frames(keyframes: tuple[tuple[float, ...], ...]) -> np.ndarray:
+    """Interpolate 40 ms joint targets at the event's 20 ms control interval."""
+    zero = (0.0,) * 6
+    knots = np.array((zero, *keyframes, zero))
+    frames = np.empty((2 * (len(knots) - 1), 6))
+    frames[::2] = knots[:-1]
+    frames[1::2] = (knots[:-1] + knots[1:]) * 0.5
+    return frames
+
+
+_FULL_FRAMES = _swing_frames(_FULL_SWING)
+_SHORT_FRAMES = _swing_frames(_SHORT_SWING)
 
 
 def _smoothstep(x: float) -> float:
@@ -125,11 +239,15 @@ class ReferencePolicy(AthletePolicy):
         self._wx_f = 0.0
         self._wy_f = 0.0
         self._wz_f = 0.0
+        self._gait = _RUN_UP
+        self._swing = _SHORT_FRAMES
+        self._jump_step = len(self._swing)
+        self._armed = True
+        self._lead = "left"
 
     def act(self, obs: dict[str, np.ndarray]) -> np.ndarray:
         assert self.helper is not None
-        p = _PARAMS
-        z_stand = p["z_stand"]
+        z_stand = _RUN_UP["z_stand"]
 
         # Smoothly coil into athletic start crouch before the starting gun without false-starting
         if float(obs["gun_fired"][0]) < 0.5:
@@ -156,6 +274,9 @@ class ReferencePolicy(AthletePolicy):
         y_pos = float(obs["pelvis_pos"][1])
         d_h = float(obs["next_hurdle_dist"][0])
 
+        self._approach(d_h, y_pos, yaw, pitch, float(vx_w))
+        p = self._gait
+
         self._wx_f = 0.65 * self._wx_f + 0.35 * float(wx)
         self._wy_f = 0.65 * self._wy_f + 0.35 * float(wy)
         self._wz_f = 0.65 * self._wz_f + 0.35 * float(wz)
@@ -178,12 +299,6 @@ class ReferencePolicy(AthletePolicy):
             err = (p["ph_tgt"] % 0.5 - ph_pred + 0.25) % 0.5 - 0.25
             df = max(-p["df_max"], min(p["df_max"], p["k_plock"] * err / max(0.25, t_rem)))
             freq += df * w_pl
-
-        w_h = (
-            _smoothstep((p["h_front"] - d_h) / 0.18) * _smoothstep((d_h + p["h_back"]) / 0.15)
-            if -p["h_back"] < d_h < p["h_front"]
-            else 0.0
-        )
 
         self.phase = (self.phase + freq * self.dt) % 1.0
         step_period = 0.5 / freq
@@ -223,7 +338,7 @@ class ReferencePolicy(AthletePolicy):
                 zf = max(0.22, z_nom - p["lift"] * su)
                 hp, kn = _ik_leg(xf, zf)
                 hp -= pitch * p["sw_p_comp"]
-                ap = -(hp + kn) - (p["ank_dorsi"] + p["h_dorsi"] * w_h) * su
+                ap = -(hp + kn) - p["ank_dorsi"] * su
                 hr = math.atan2(y_td + sign * p["sw_width"], max(0.2, zf)) - roll
                 ar = -hr
             else:
@@ -265,4 +380,52 @@ class ReferencePolicy(AthletePolicy):
         targets["left_elbow_joint"] = p["elbow_bend"]
         targets["right_elbow_joint"] = p["elbow_bend"]
 
-        return self.helper.set_joints(self.helper.stand_action, targets)
+        action = self.helper.set_joints(self.helper.stand_action, targets)
+        if self._jump_step < len(self._swing):
+            self._apply_swing(action)
+        return action
+
+    def _approach(self, distance: float, y: float, yaw: float, pitch: float, vx: float) -> None:
+        # Make one decision per barrier. The sensor still reports the same
+        # one until the pelvis has gone 35 cm past it.
+        if distance > 0.65:
+            self._armed = True
+        if not self._armed or not 0.30 < distance < 0.50:
+            return
+        self._armed = False
+
+        # Swing starts at phase 0 (left) or 0.5 (right). A runner already
+        # in stride can keep the longer flight even at higher speed.
+        phase_error = (self.phase + 0.25) % 0.5 - 0.25
+        on_time = -0.10 <= phase_error <= 0.025 and self._gait is not _RECOVERY
+        in_stride = on_time and self._gait is _STRIDE and abs(y) < 0.32 and abs(yaw) < 0.28
+        balanced = (
+            abs(y) < 0.20
+            and abs(yaw) < 0.25
+            and 0.03 < pitch < 0.12
+            and vx < 2.52
+            and abs(phase_error) < 0.07
+        )
+        if not (in_stride or balanced):
+            # Avoid forcing takeoff from a misaligned start. Keep the lane
+            # controller active and reassess at the next approach.
+            if self._gait is _RUN_UP:
+                self._gait = _REALIGN
+            return
+
+        self._lead = "right" if 0.25 < self.phase < 0.75 else "left"
+        self.phase = (0.5 if self._lead == "right" else 0.0) + 0.043
+        self._swing = _FULL_FRAMES if on_time else _SHORT_FRAMES
+        self._jump_step = 0
+
+    def _apply_swing(self, action: np.ndarray) -> None:
+        assert self.helper is not None
+        offsets = self._swing[self._jump_step]
+        trail = "right" if self._lead == "left" else "left"
+        for leg, side in enumerate((self._lead, trail)):
+            for joint, name in enumerate(("hip_pitch", "knee", "ankle_pitch")):
+                action[self.helper.idx(f"{side}_{name}_joint")] += offsets[3 * leg + joint]
+        np.clip(action, self.helper.low, self.helper.high, out=action)
+        self._jump_step += 1
+        if self._jump_step == _LANDING_STEP:
+            self._gait = _STRIDE if self._swing is _FULL_FRAMES else _RECOVERY

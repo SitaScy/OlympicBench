@@ -12,6 +12,7 @@ import pytest
 
 from olympics.core.recorder import ReplayRecorder
 from olympics.core.runner import evaluate_event, run_attempt
+from olympics.core.scoring import passes_event
 from olympics.events.hurdles_110m.baselines.naive_policy import NaivePolicy, _ik_leg, _quat_to_euler
 from olympics.events.hurdles_110m.baselines.null_policy import NullPolicy
 from olympics.events.hurdles_110m.baselines.reference_policy import ReferencePolicy
@@ -175,12 +176,23 @@ def test_hurdles_110m_isolated_subprocess_eval() -> None:
     res = evaluate_event(
         "hurdles_110m",
         "olympics.events.hurdles_110m.baselines.reference_policy:ReferencePolicy",
-        seeds=[0],
+        seeds=Hurdles110mEvent.META.eval_seeds,
         isolated=True,
+        sensor_mode="standard",
     )
-    assert res.valid_attempts == 1
-    assert res.attempts[0].metrics["race_time_s"] < 11.5
-    assert res.best_raw_score >= res.attempts[0].metrics["race_time_s"]
+    nominal = res.attempts[0]
+    assert nominal.seed == 0 and nominal.valid
+    assert nominal.metrics["race_time_s"] < 11.5
+    assert nominal.raw_score >= nominal.metrics["race_time_s"]
+    assert res.valid_attempts >= 4
+    assert all(a.integrity_ok for a in res.attempts)
+    assert passes_event(res)
+    assert res.best_raw_score <= Hurdles110mEvent.META.silver_threshold
+    assert any(
+        a.valid and a.metrics["hurdles_cleared"] == len(HURDLE_XS)
+        and a.metrics["hurdles_knocked"] == 0
+        for a in res.attempts
+    )
 
 
 def test_hurdles_110m_anti_cheat_nan_guard() -> None:
