@@ -20,77 +20,77 @@ name = "OlympicBench Team"
 
 [[tasks]]
 name = "olympicbench/olympics-alpine-skiing"
-digest = "sha256:b0a8760d8f1522077d80ef6ed42da042792bab656bc70be475c950da1b0ae76c"
+digest = "sha256:b77ecadfc1a98b5ef45cb4f1e88ea72935a56bccd2a3957dab8cbad427aec35a"
 
 [[tasks]]
 name = "olympicbench/olympics-curling"
-digest = "sha256:f94343ea3ecafacd860cd5c32612ea0b572f2e8c514852b4bb9c43beebbf6d57"
+digest = "sha256:c3dc34c92a9cbe093d9a1f42bd3e5470fdc5eefb5c6c81c87c09453c1383116c"
 
 [[tasks]]
 name = "olympicbench/olympics-cycling"
-digest = "sha256:786243ad230917c37a42ed034cbe188e59e347ee7c7870ff87e26cc301890f35"
+digest = "sha256:7ede25f723115ec64fa11efbb6a5345c6a44c8813d65a419e3782a048bf065f4"
 
 [[tasks]]
 name = "olympicbench/olympics-discus-throw"
-digest = "sha256:f687b32de11ef5fb98e4ae0ce749a58179cc32a12d10f2dd36ab49daaf9f5925"
+digest = "sha256:085db07545d16f416071ec1996639eafec54412cd169f1fa74ed4128d6b9bccc"
 
 [[tasks]]
 name = "olympicbench/olympics-freestyle-skiing"
-digest = "sha256:3a53fccaef049e5a7986af2bd8de6c458e1c3e16586506a66e021aeed4d06b23"
+digest = "sha256:3ff9e741e3281da25c859878b56b91076d0da3a63036b4b1124594371d1f6157"
 
 [[tasks]]
 name = "olympicbench/olympics-golf-drive"
-digest = "sha256:0b92732500896a73c5a7f4c3b6bae9dae8a4ea1019306eb46dccfdf181f7543c"
+digest = "sha256:ed6ffb2d090b62b6afffc0678f4d03fa40f76a7a67a2ef2827b8d4529900b667"
 
 [[tasks]]
 name = "olympicbench/olympics-hammer-throw"
-digest = "sha256:ca0a148f368f6a6f4a9666c8451077dddbc3c857101863cd832cb6efb8518402"
+digest = "sha256:6e55e0038bf7706821e71a2166aaba0a29ac05f3cad51c56b183e868d00a6340"
 
 [[tasks]]
 name = "olympicbench/olympics-high-jump"
-digest = "sha256:d8c9a0219285c9f5ee539e5318b91ca9bc9ef4e3663a2c7c8db5cf282d7c0f46"
+digest = "sha256:a098405eceb6dc9ade4b3d284a116a6a295b74a32d46937e44c5247332a7ce68"
 
 [[tasks]]
 name = "olympicbench/olympics-hurdles-110m"
-digest = "sha256:f0c4c972c71df6cf6161d57e781110d1875371284de03683d7877b28e61f595a"
+digest = "sha256:05a7de871a9ecfb01018d7cdaeaec2197e5af6dfa0b46fe104c0a92ab7ee926a"
 
 [[tasks]]
 name = "olympicbench/olympics-javelin-throw"
-digest = "sha256:83f2a5c06ebadff84fae7950b69bb18b7f9bd5d38a64f20887338b3a225f876f"
+digest = "sha256:186eec953edb3a9609dec2ff0507cf488fd8ae97cc5f683fadbcd9eb1eaf1d58"
 
 [[tasks]]
 name = "olympicbench/olympics-long-jump"
-digest = "sha256:210ed07855aea4caf1b896ff2e5d5b37267ac5c10cb004aaf2d35f3c140062c9"
+digest = "sha256:c11f92cecf1f22104f9b2b986ca08c9375706c614b0c756b72556cf5d36a1815"
 
 [[tasks]]
 name = "olympicbench/olympics-pole-vault"
-digest = "sha256:fd1c84159c23d56dd5a3397a69424010a01d8a57f7e8c42912ec4c4a9a3ea530"
+digest = "sha256:8a4a45b7d1273a61ffc45d8b97831cf11779b490ba6e282606be3d4bfdf8c751"
 
 [[tasks]]
 name = "olympicbench/olympics-race-walk"
-digest = "sha256:b2b449e675a1de158f541031be7adeca93d0bfdcccd0766fcafe1600a77e0ebd"
+digest = "sha256:7ba8cf3799e825e5698b8814e3ff1b422aee12637e9f7f3cbd64db49080aa8bc"
 
 [[tasks]]
 name = "olympicbench/olympics-shooting-pistol"
-digest = "sha256:35168a66dbdd60ff3598c9c2680f829cda0736dd48c1d310af7aec98ac4edcca"
+digest = "sha256:b736055ba012d6485a285393f5fdc39aa994f7b4bc4fc84e3d2ec7b828492def"
 
 [[tasks]]
 name = "olympicbench/olympics-shot-put"
-digest = "sha256:d2c541f227ba2e2f963b27e90b491821d97c94fd0b4b7b0d7b8608d35762379b"
+digest = "sha256:5f0acf859fa633465235960b16062d492df393500345967efd721b6d3e3ab471"
 
 [[tasks]]
 name = "olympicbench/olympics-ski-jumping"
-digest = "sha256:fb9c107c0c83012a6fe5eb999c6cbeaa2f1093b245d2087a5b15dc4c11105549"
+digest = "sha256:667485632c47aef69a0600a11ea735ee3ffdacbf6d0187841285fc875f61694c"
 
 [[tasks]]
 name = "olympicbench/olympics-sprint-100m"
-digest = "sha256:c7e46d4a95b8d8819139ae6e28055473acb51de7facc155a28ff45e8c9cae20d"
+digest = "sha256:a432ddf9ddca1d8f94a316a1f098d6e7b274bd2a6b216c3eec28113abc0f35c4"
 
 [[tasks]]
 name = "olympicbench/olympics-swimming"
-digest = "sha256:f29d6138423469f21fbc272be53d6ec7c4c65c82c5b4ba36f5b51807bbbf13fb"
+digest = "sha256:beb9abeb7640797b6fab4d43dc9e19a0ec9b8c55a8715ed062ac5689abf72623"
 
 [[tasks]]
 name = "olympicbench/olympics-triathlon"
-digest = "sha256:c8332f57f8c239629a509327885ebb68891f2efeefe523d0539d7c3ea16bd315"
+digest = "sha256:19bb0a075cff69ffa15ddf23b93e1168536ceb85ce2a5f26381bc355834252df"
 

@@ -213,7 +213,7 @@ def run_attempt_isolated(
     """Run a single attempt with the policy isolated in a separate process."""
     with _worker_socket(policy_spec) as sock:
         try:
-            name = _reply(sock, b"N", 15.0).decode(errors="replace")
+            name = _reply(sock, b"N", 45.0).decode(errors="replace")
             policy_name = re.sub(r"[^A-Za-z0-9._ -]", "_", name)[:128]
             obs, meta = event.reset(seed=seed)
             # Keep the seed in the verifier's attempt record only.

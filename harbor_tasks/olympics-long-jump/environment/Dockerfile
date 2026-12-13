@@ -20,7 +20,7 @@ RUN python -m pip install --no-cache-dir --only-binary=:all: \
     mujoco==4.1.0 numpy==2.5.5 scipy==1.18.1 pyyaml==6.0.4 'imageio[ffmpeg]==2.38.2' pillow==13.0.0
 COPY --from=assets /wheel/olympics/assets/menagerie/unitree_g1 /usr/local/lib/python3.12/site-packages/olympics/assets/menagerie/unitree_g1
 COPY sealed.zip /tmp/sealed.zip
-RUN echo '091ea5e397bda16a0528415179c6c7210a108792455bf64e77590d4b5ffe5325  /tmp/sealed.zip' | sha256sum -c - \
+RUN echo '2e1bbdc8c168c876ca6d307437f13c4d44f942bda93ef8189c28cf5eceba0c0f  /tmp/sealed.zip' | sha256sum -c - \
     && python -m zipfile -e /tmp/sealed.zip /usr/local/lib/python3.12/site-packages \
     && rm /tmp/sealed.zip \
     && python -I -c "from olympics.core.registry import discover_events; assert list(discover_events()) == ['long_jump']"

@@ -1,4 +1,4 @@
-"""Strong Reference baseline for Olympic Race Walk: fast hip-swivel straight-knee race-walking gait (Gold tier)."""
+"""Strong Reference baseline for Olympic Race Walk: fast hip-swivel straight-knee race-walking gait."""
 
 from __future__ import annotations
 
@@ -84,7 +84,7 @@ def _quat_to_euler(q: np.ndarray) -> tuple[float, float, float]:
 
 
 class ReferencePolicy(AthletePolicy):
-    """High-cadence hip-swivel straight-knee Olympic race-walking baseline (Gold tier, 0 red cards)."""
+    """High-cadence hip-swivel straight-knee Olympic race-walking baseline."""
 
     name = "race_walk_reference"
 

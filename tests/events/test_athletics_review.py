@@ -123,3 +123,30 @@ def test_race_walk_cards_start_at_gun_and_require_new_violations():
     for _ in range(200):
         ev.post_substep(m, d)
     assert ev.loss_of_contact_cards == ev.red_cards == 1
+
+
+def test_golf_body_contact_is_illegal():
+    ev = GolfDriveEvent()
+    ev.reset(seed=0)
+    m, d = ev.model, ev.data
+    foot = m.body("right_ankle_roll_link").id
+    toes = np.flatnonzero((m.geom_bodyid == foot) & (m.geom_contype != 0))
+    d.joint("ball_freejoint").qpos[:3] = d.geom_xpos[toes[-1]] + [0, 0, 0.023]
+    mujoco.mj_forward(m, d)
+    ev.post_substep(m, d)
+    assert any(f.code == "ILLEGAL_STRIKE_FOUL" for f in ev.fouls)
+
+
+def test_golf_contiguous_contact_counts_once_and_recontact_is_a_foul():
+    ev = GolfDriveEvent()
+    ev.reset(seed=0)
+    m, d = ev.model, ev.data
+    head = m.geom("clubhead_geom").id
+    joint = d.joint("ball_freejoint")
+    contact_pos = d.geom_xpos[head] + d.geom_xmat[head].reshape(3, 3)[:, 0] * 0.075
+    for pos in (contact_pos, contact_pos, [2, 0, 1], contact_pos):
+        joint.qpos[:3] = pos
+        mujoco.mj_forward(m, d)
+        ev.post_substep(m, d)
+    assert ev.struck
+    assert [f.code for f in ev.fouls] == ["DOUBLE_HIT_FOUL"]

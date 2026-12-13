@@ -122,7 +122,8 @@ def test_hurdles_110m_three_tier_differentiation(_tiers) -> None:
     assert null_res.valid_attempts == 0
     assert null_res.normalized_score == 0.0
     assert naive_res.valid_attempts >= 4
-    assert ref_res.valid_attempts >= 1
+    assert ref_res.valid_attempts >= 4
+    assert ref_res.best_raw_score < naive_res.best_raw_score * 0.65
     assert ref_res.normalized_score > naive_res.normalized_score > null_res.normalized_score
     for attempt in ref_res.attempts + naive_res.attempts:
         if attempt.valid:

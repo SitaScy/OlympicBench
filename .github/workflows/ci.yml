@@ -35,6 +35,36 @@ jobs:
       - name: Baselines on one event
         run: .venv/bin/olympics verify --event long_jump
 
+  sealed-task:
+    name: Offline Harbor environment (long jump)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the agent environment
+        run: docker build -t ob-long-jump harbor_tasks/olympics-long-jump/environment
+      - name: Check the isolated worker, permissions and reference grading
+        working-directory: harbor_tasks/olympics-long-jump
+        run: |
+          set -eu
+          docker run --rm --network none --cpus 2 --memory 4g \
+            -v "$PWD/tests:/input/tests:ro" -v "$PWD/solution/policy.py:/input/policy.py:ro" \
+            -e OLYMPICS_SEED_SALT=ci-smoke-only ob-long-jump sh -eu -c '
+              cp -R /input/tests /tests
+              cp /input/policy.py /app/policy.py
+              chmod 700 /input
+              printf "%s\n" \
+                "import os, socket, importlib.util" \
+                "assert os.geteuid() == 65534" \
+                "assert not os.access(\"/logs/verifier\", os.W_OK)" \
+                "assert not os.access(\"/tests/grade.py\", os.R_OK)" \
+                "assert not importlib.util.find_spec(\"olympics.events.long_jump.baselines\")" \
+                "assert not os.environ.get(\"OLYMPICS_SEED_SALT\")" \
+                "assert all(name == \"lo\" for _, name in socket.if_nameindex())" >> /app/policy.py
+              bash /tests/test.sh
+              python -c "import json; r=json.load(open(\"/logs/verifier/metrics.json\")); assert r[\"success\"] and r[\"total_attempts\"] == 5, r"
+            '
+
   web:
     name: Replay viewer (types, tests, build)
     runs-on: ubuntu-24.04

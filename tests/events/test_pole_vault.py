@@ -59,7 +59,8 @@ def test_pole_vault_determinism() -> None:
     assert r1.valid and r2.valid
     assert abs(r1.raw_score - r2.raw_score) < 1e-9
     assert r1.metrics["pole_planted"] is True
-    assert r1.metrics["max_elastic_energy_j"] > 5.0
+    assert r1.metrics["max_elastic_energy_j"] >= r1.metrics["plant_energy_j"] >= 10.0
+    assert r1.metrics["plant_time_s"] < r1.metrics["release_time_s"]
 
 
 def test_pole_vault_three_tier_differentiation() -> None:
@@ -71,7 +72,11 @@ def test_pole_vault_three_tier_differentiation() -> None:
     assert naive_res.valid_attempts >= 4
     assert ref_res.valid_attempts >= 4
     assert naive_res.best_raw_score >= 0.65
-    assert ref_res.best_raw_score >= naive_res.best_raw_score * 1.25
+    # With swept geometry, check fixed medal boundaries rather than relative body-origin clearance.
+    assert naive_res.medal == "BRONZE"
+    assert ref_res.medal == "GOLD"
+    assert all(a.integrity_ok for a in ref_res.attempts)
+    assert all(a.metrics["plant_energy_j"] >= 10.0 for a in ref_res.attempts if a.valid)
     assert ref_res.normalized_score > naive_res.normalized_score > null_res.normalized_score
 
 

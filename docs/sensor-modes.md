@@ -19,3 +19,18 @@ Example (from the [Quick start](quickstart.md)):
 ```bash
 olympics eval --event alpine_skiing --policy path/to/policy.py:SubmittedPolicy --isolated --sensor-mode real_sensor_vision
 ```
+
+## Swimming without world coordinates
+
+The [swimming example](../src/olympics/events/swimming/baselines/real_sensor_policy.py)
+uses only the controller clock. Run it from a source checkout with the project installed.
+
+```bash
+olympics eval --event swimming --sensor-mode real_sensor --isolated \
+    --policy src/olympics/events/swimming/baselines/real_sensor_policy.py:SubmittedPolicy
+```
+
+Its symmetric strokes and dolphin kick are open-loop. The controller cannot correct for a
+cross-current or heading drift. Compare it with the standard swimming baseline to measure
+the benefit of lane feedback on the same seeds. Triathlon resets its observation queues
+on each change of discipline so delayed readings from the previous pose cannot carry over.

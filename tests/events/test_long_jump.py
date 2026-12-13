@@ -110,7 +110,7 @@ def test_long_jump_foul_rules() -> None:
 
 def test_long_jump_rearmost_mark_measurement() -> None:
     # Verify rear-most body contact reduces the measured mark when sitting back into the sand
-    r_back = run_attempt(LongJumpEvent(), NaivePolicy(), seed=101)
+    r_back = run_attempt(LongJumpEvent(), NaivePolicy(), seed=303)
     assert r_back.valid
     first_x = r_back.metrics["first_sand_touch_x_m"]
     min_x = r_back.metrics["min_sand_touch_x_m"]

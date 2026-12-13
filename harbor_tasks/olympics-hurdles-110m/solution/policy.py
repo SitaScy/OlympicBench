@@ -1,4 +1,4 @@
-"""Reference baseline for 110m Hurdles: rhythmic fast sprinting gait with phase-locked hurdle clearance."""
+"""Reference baseline for 110m Hurdles: rhythmic fast sprinting gait with phase-locked approach."""
 
 from __future__ import annotations
 
@@ -55,7 +55,7 @@ _PARAMS: dict[str, float] = {
     "arm_amp": 0.4,
     "arm_bias": 0.2254697218346776,
     "elbow_bend": 1.0273153490560503,
-    "h_dorsi": 0.10,
+    "h_dorsi": 0.24,
     "h_front": 0.55,
     "h_back": 0.30,
     "k_plock": 0.34,
@@ -96,7 +96,7 @@ def _quat_to_euler(q: np.ndarray) -> tuple[float, float, float]:
 
 
 class ReferencePolicy(AthletePolicy):
-    """Rhythmic closed-loop fast gait with phase-locked hurdle cadence and lane lock (Gold tier)."""
+    """Rhythmic closed-loop fast gait with phase-locked hurdle cadence and lane lock."""
 
     name = "hurdles_110m_reference"
 
