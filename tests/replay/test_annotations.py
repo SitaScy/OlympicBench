@@ -4,9 +4,13 @@ from __future__ import annotations
 
 import json
 import math
+from dataclasses import replace
 
 import pytest
 
+from olympics.core.registry import make_event
+from olympics.events.ski_jumping.event import distance_along_hill, landing_surface_z
+from olympics.events.swimming.event import LANE_HALF_WIDTH, POOL_LENGTH
 from olympics.replay.annotations import ADAPTERS, annotate
 
 from .conftest import ALL_EVENTS, record_baseline
@@ -120,7 +124,15 @@ def test_adapter_runs_on_reference(event_id: str) -> None:
     elif event_id in DISTANCE:
         (mark,) = _marks(ann, "landing_mark")
         assert mark["value"] == result.raw_score
-        assert mark["pos"][2] == 0.0
+        if event_id == "ski_jumping":
+            x, y, z = mark["pos"]
+            assert x == rec.event.touchdown_x
+            assert y == rec.event.touchdown_y
+            assert z == pytest.approx(landing_surface_z(x))
+            assert z < 0
+            assert distance_along_hill(x) == pytest.approx(result.raw_score, abs=1e-4)
+        else:
+            assert mark["pos"][2] == 0.0
         if event_id in CIRCLE_THROWS:
             r = math.hypot(mark["pos"][0], mark["pos"][1]) - CIRCLE_THROWS[event_id]
             assert r == pytest.approx(result.raw_score, abs=1e-3)
@@ -185,3 +197,31 @@ def test_crossing_below_bar_is_not_a_clearance() -> None:
     assert under["value"] < ann["physics"]["bar_height"]
     assert under["value"] == round(rec.result.metrics["clearance_height_m"], 4)
     assert _marks(ann, "bar_knock")[0]["t"] == pytest.approx(rec.event.bar_knock_time)
+
+
+@pytest.mark.parametrize("event_id", sorted(TIMED))
+def test_invalidated_crossing_has_no_finish_mark(event_id: str) -> None:
+    rec = record_baseline(event_id, "reference", 0)
+    assert rec.result.valid
+    for result in (
+        replace(rec.result, valid=False),
+        replace(rec.result, integrity_ok=False),
+        replace(rec.result, raw_score=math.inf),
+    ):
+        ann = annotate(rec.event, result, rec.frames)
+        assert not _marks(ann, "finish")
+        json.dumps(ann, allow_nan=False)
+
+
+def test_swim_lane_foul_at_wall_never_latches_finish() -> None:
+    event = make_event("swimming")
+    event.reset(seed=0)
+    data = event.data
+    data.xpos[event._torso_id, :2] = (POOL_LENGTH, LANE_HALF_WIDTH + 0.1)
+    event.post_substep(event.model, data)
+    assert event.finish_time is None
+    data.xpos[event._torso_id, 1] = 0.0
+    event.post_substep(event.model, data)
+    result = event.judge(event.model, data)
+    assert not result.valid and result.metrics["finish_time_s"] is None
+    assert "LANE_FOUL" in {f.code for f in result.fouls}

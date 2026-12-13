@@ -28,7 +28,7 @@ export function statusOf(r: OlyrHeader['result'], kind: Discipline | boolean = '
   const code = (r.fouls?.[0]?.code ?? '').toUpperCase();
   if (!code || /(^|_)DNF$/.test(code)) return disc === 'height' ? 'NM' : 'DNF';
   if (/(^|_)DQ$/.test(code)) return 'DQ';
-  if (disc === 'race') return /LANE|CORRIDOR/.test(code) ? 'DQ' : 'DNF';
+  if (disc === 'race') return /LANE|CORRIDOR|BOTTOM_WALK|TRACK_BOUNDS|COURSE_OUT|GATE_MISS|HURDLE_BYPASS|FALSE_START/.test(code) ? 'DQ' : 'DNF';
   if (disc === 'height') return 'NM';
   return 'FOUL';
 }
@@ -168,7 +168,7 @@ export interface EntrantFacts {
   value: number | null;
   /** broadcast T of the finish crossing (races) */
   finishT: number | null;
-  /** official time from the finish mark (races) */
+  /** Official race time including penalties, independent of the crossing timestamp. */
   finishValue: number | null;
   /** broadcast T of the first foul */
   foulT: number | null;
@@ -194,11 +194,12 @@ export function entrantFacts(replay: Replay, index: number): EntrantFacts {
   const disc = disciplineOf(h);
   const measured = disc === 'height' ? lastMark(['landing', 'clearance']) : mark('landing_mark');
   const value = r.valid && typeof r.raw_score === 'number' && Number.isFinite(r.raw_score) ? r.raw_score : null;
-  const finishT = finish ? toT(finish.t) : null;
+  const crossingT = finish ? toT(finish.t) : null;
+  const finishT = r.valid ? crossingT : null;
   const markT = measured ? toT(measured.t) : null;
   let revealT: number;
   if (r.valid) revealT = (disc === 'race' ? finishT : markT) ?? end;
-  else revealT = foulT ?? end;
+  else revealT = Math.min(foulT ?? end, disc === 'race' ? crossingT ?? end : end);
   return {
     index,
     anchor,
@@ -208,7 +209,7 @@ export function entrantFacts(replay: Replay, index: number): EntrantFacts {
     status: statusOf(r, disc),
     value,
     finishT,
-    finishValue: finish?.value ?? (finishT !== null ? value : null),
+    finishValue: finishT !== null ? value ?? num(finish?.value) ?? null : null,
     foulT,
     foulCode: foul0?.code ?? foulMark?.label ?? null,
     markT,
@@ -217,6 +218,13 @@ export function entrantFacts(replay: Replay, index: number): EntrantFacts {
 }
 
 export type RaceState = 'waiting' | 'running' | 'finished' | 'out';
+
+/** Keep physical crossing times for the animation, but rank by the judge's clock. */
+export function rankedFinishers(facts: readonly EntrantFacts[]): EntrantFacts[] {
+  return facts
+    .filter((f) => f.valid && f.finishT !== null)
+    .sort((a, b) => (a.finishValue ?? Infinity) - (b.finishValue ?? Infinity) || a.index - b.index);
+}
 
 export interface StandingRow {
   index: number;
@@ -242,8 +250,8 @@ export function raceStandings(replays: readonly Replay[], facts: readonly Entran
     const dist = c ? Math.min(Math.max(x - c.start, 0), c.finish - c.start) : 0;
     let state: RaceState;
     if (T < 0) state = 'waiting';
-    else if (f.finishT !== null && T >= f.finishT) state = 'finished';
-    else if ((f.foulT !== null && T >= f.foulT) || (!f.valid && T >= f.end)) state = 'out';
+    else if (!f.valid && T >= f.revealT) state = 'out';
+    else if (f.valid && f.finishT !== null && T >= f.finishT) state = 'finished';
     else state = 'running';
     return { index: i, state, rank: null, dist, time: state === 'finished' ? f.finishValue : null, gap: null };
   });
@@ -333,7 +341,7 @@ export const CALLOUT_SECONDS = 3.2;
 /** Lower-third moments for the whole broadcast, sorted by T. */
 export function callouts(facts: readonly EntrantFacts[], discipline: Discipline, higherIsBetter: boolean): Callout[] {
   const list: Callout[] = [];
-  const finishers = facts.filter((f) => f.valid && f.finishT !== null).sort((a, b) => (a.finishT ?? 0) - (b.finishT ?? 0));
+  const finishers = rankedFinishers(facts);
   for (const f of facts) {
     if (discipline === 'race' && f.valid && f.finishT !== null) {
       list.push({ T: f.finishT, dur: CALLOUT_SECONDS, kind: 'finish', index: f.index, place: finishers.indexOf(f) + 1, leads: finishers[0] === f });

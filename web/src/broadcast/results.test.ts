@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { makeReplay } from '../../test/helpers/synthetic';
 import type { OlyrHeader, Replay } from '../core/types';
+import type { Entrant } from '../entrants/entrant';
+import { buildData } from './data';
 import { buildResults } from './results';
 import { statusTag } from './lowerthird';
 import { callouts, entrantFacts, fieldStandings, raceStandings, statusOf, tierBadge } from './model';
@@ -128,6 +130,45 @@ describe('broadcast model', () => {
       ['out', 1],
       ['finish', 0],
     ]);
+  });
+
+  it('keeps hurdle callouts at the crossing but places runners by adjusted time', () => {
+    const replays = [
+      sprint({ raw_score: 1.04 }, { marks: [{ t: 0.04, kind: 'finish', value: 0.04 }] }),
+      sprint({ raw_score: 0.06 }, { marks: [{ t: 0.06, kind: 'finish', value: 0.06 }] }),
+    ];
+    const entrants = replays.map((replay, lane) => {
+      replay.header.event.id = 'hurdles_110m';
+      return { replay, info: { lane, displayName: String(lane) } } as Entrant;
+    });
+    const data = buildData('hurdles_110m', entrants, []);
+    expect(data.finishers.map((f) => f.index)).toEqual([1, 0]);
+    expect(data.callouts.map((c) => [c.T, c.place, c.leads])).toEqual([
+      [0.04, 2, false],
+      [0.06, 1, true],
+    ]);
+    expect(raceStandings(replays, data.facts, 0.08).map((r) => [r.index, r.time, r.rank])).toEqual([
+      [1, 0.06, 1],
+      [0, 1.04, 2],
+    ]);
+  });
+
+  it('never reinstates a disqualified swimmer when the finish mark arrives', () => {
+    const replay = sprint(
+      { valid: false, fouls: [{ t: 0.03, code: 'BOTTOM_WALK_FOUL', message: '' }] },
+      { marks: [{ t: 0.06, kind: 'finish', value: 0.06 }] },
+    );
+    replay.header.event.id = 'swimming';
+    const facts = [entrantFacts(replay, 0)];
+    expect(facts[0]).toMatchObject({ status: 'DQ', finishT: null, finishValue: null });
+    expect(raceStandings([replay], facts, 0.02)[0].state).toBe('running');
+    for (const t of [0.03, 0.06, 0.08]) {
+      expect(raceStandings([replay], facts, t)[0]).toMatchObject({ state: 'out', time: null, rank: null });
+    }
+    expect(callouts(facts, 'race', false)).toMatchObject([{ kind: 'out', T: 0.03 }]);
+    replay.header.result.fouls = [];
+    const unscored = [entrantFacts(replay, 0)];
+    expect(raceStandings([replay], unscored, 0.06)[0].state).toBe('out');
   });
 
   it('reveals field marks at the landing and keeps fouls below marks', () => {

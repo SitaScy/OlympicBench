@@ -77,6 +77,10 @@ def _render_task_toml(
     m = cls.META
     slug = _slug(m.event_id)
     unit_dir = "max" if m.higher_is_better else "min"
+    # Serial grading: budget a full-length run at 25 ms/action per seed,
+    # plus physics, interpreter startup, and verifier report generation.
+    policy_budget = len(m.eval_seeds) * m.max_episode_seconds / m.control_dt * 0.025
+    verifier_timeout = max(300.0, 2 * policy_budget + 90.0)
     if docker_image and not re.fullmatch(r"[a-zA-Z0-9._:/-]+@sha256:[a-f0-9]{64}", docker_image):
         raise ValueError("--docker-image requires an immutable per-event image@sha256:<digest>")
     env_img_line = f'docker_image = "{docker_image}"\n' if docker_image else ""
@@ -131,7 +135,7 @@ network_mode = "no-network"
 mcp_servers = []
 
 [verifier]
-timeout_sec = 300.0
+timeout_sec = {verifier_timeout:.1f}
 environment_mode = "separate"
 
 [verifier.environment]
@@ -371,6 +375,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from olympics.core.runner import evaluate_event
+from olympics.core.scoring import passes_event
 
 EVENT_ID = "{m.event_id}"
 DEFAULT_EVAL_SEEDS = {list(m.eval_seeds)!r}
@@ -426,11 +431,7 @@ def main() -> int:
             max_workers=1,
         )
         all_integrity_ok = all(a.integrity_ok for a in res.attempts)
-        passed = (
-            all_integrity_ok
-            and res.valid_attempts >= MIN_VALID_ATTEMPTS
-            and res.normalized_score >= PASS_POINTS_THRESHOLD
-        )
+        passed = passes_event(res, MIN_VALID_ATTEMPTS, PASS_POINTS_THRESHOLD)
         raw_val = res.best_raw_score if (res.valid_attempts > 0) else (0.0 if {m.higher_is_better!r} else None)
         metrics = {{
             "event_id": EVENT_ID,

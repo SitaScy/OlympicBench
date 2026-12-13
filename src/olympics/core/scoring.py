@@ -13,6 +13,16 @@ from olympics.core.base_event import AttemptResult, EventMeta, EventResult
 DNF_MAX_POINTS = 350.0  # Strictly below Bronze (400 pts) and Silver pass gate (650 pts)
 
 
+def passes_event(result: EventResult, min_valid: int = 3, threshold: float = 650.0) -> bool:
+    """Require the actual silver mark, even when display rounding reaches 650."""
+    return (
+        result.medal in {"SILVER", "GOLD", "WORLD_RECORD"}
+        and result.normalized_score >= threshold
+        and result.valid_attempts >= min_valid
+        and all(attempt.integrity_ok for attempt in result.attempts)
+    )
+
+
 @lru_cache
 def _log_curvature(ratio: float) -> float:
     """Solve k/log(1+k) = ratio so the slope at gold matches the previous segment."""

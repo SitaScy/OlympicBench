@@ -24,7 +24,7 @@ from olympics.core.human_records import (
 )
 from olympics.core.registry import discover_events
 from olympics.core.runner import evaluate_event, load_policy_from_spec, run_attempt
-from olympics.core.scoring import aggregate_event_attempts, compute_normalized_score
+from olympics.core.scoring import aggregate_event_attempts, compute_normalized_score, passes_event
 from olympics.replay.format import write_olyr
 from olympics.replay.recorder import TrajectoryRecorder
 
@@ -115,9 +115,10 @@ def render_scoring_markdown(rows: list[dict[str, Any]], totals: dict[str, Any]) 
     ]
     for r in rows:
         u = r["unit"]
-        nu = f"{r['null']['best']:.2f}{u} ({r['null']['pts']:.0f})"
+        nu = f"{r['null']['pts']:.0f} pts"
+        naive_mark = f"{r['naive']['best']:.2f}{u}" if r["naive"]["valid"] else "DNF"
         na = (
-            f"{r['naive']['best']:.2f}{u} "
+            f"{naive_mark} "
             f"({r['naive']['pts']:.0f}, {r['naive']['medal']}, {r['naive']['valid']}/{r['naive']['total']})"
         )
         ref_d = r["reference"]
@@ -128,8 +129,9 @@ def render_scoring_markdown(rows: list[dict[str, Any]], totals: dict[str, Any]) 
         )
         cot = ref_d.get("mean_cot")
         cot_str = f", CoT={cot:.2f}" if cot is not None else ""
+        best = f"{ref_d['best']:.2f}{u}" if ref_d["valid"] else "DNF"
         rf = (
-            f"**{ref_d['best']:.2f}{u}** "
+            f"**{best}** "
             f"(**{ref_d['pts']:.0f}**, {ref_d['medal']}, {ref_d['valid']}/{ref_d['total']}{ms_str}{cot_str})"
         )
         hcmp = r.get("human_comparison", {})
@@ -241,11 +243,17 @@ def _evaluate_tier(job: tuple[str, str, bool]):
     attempts = []
     out = REPO_ROOT / "artifacts" / "replays" / eid
     out.mkdir(parents=True, exist_ok=True)
+    hashes = {
+        "core": sha256_tree(REPO_ROOT / "src/olympics/core"),
+        "sdk": sha256_tree(REPO_ROOT / "src/olympics/sdk"),
+        "event": sha256_tree(REPO_ROOT / "src/olympics/events" / eid),
+    }
     for seed in event.META.eval_seeds:
         recorder = TrajectoryRecorder()
         policy = load_policy_from_spec(spec)
         result = run_attempt(event, policy, seed, recorder)
         header, frames = recorder.finish(event, result, {"id": tier, "policy_name": policy.name})
+        header["source_sha256"] = hashes
         write_olyr(out / f"{tier}__s{seed}.olyr", header, frames)
         attempts.append(result)
     if videos:
@@ -292,11 +300,7 @@ def main() -> int:
         for tier in TIERS:
             vdir = (video_root / eid) if (tier == "reference" and not args.skip_videos) else None
             res = results[eid, tier].result()
-            passed = (
-                res.valid_attempts >= 3
-                and res.normalized_score >= 650
-                and all(a.integrity_ok for a in res.attempts)
-            )
+            passed = passes_event(res)
             if passed:
                 totals["passed_points"][tier] += res.normalized_score
                 totals["passed_events"][tier] += 1
@@ -359,6 +363,9 @@ def main() -> int:
         if ref_mp4 is not None:
             sub = f"Reference: {tier_data['reference']['best']:.2f} {m.unit} | {tier_data['reference']['pts']:.0f} pts ({tier_data['reference']['medal']})"
             reel_entries.append((f"{m.name} ({eid})", sub, eid, ref_mp4))
+
+    for bucket in ("all", "decathlon", "passed_points"):
+        totals[bucket] = {tier: round(v, 2) for tier, v in totals[bucket].items()}
 
     # Write docs/SCORING.md
     scoring_md = REPO_ROOT / "docs" / "SCORING.md"

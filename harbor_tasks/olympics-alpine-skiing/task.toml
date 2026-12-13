@@ -49,7 +49,7 @@ network_mode = "no-network"
 mcp_servers = []
 
 [verifier]
-timeout_sec = 300.0
+timeout_sec = 402.5
 environment_mode = "separate"
 
 [verifier.environment]

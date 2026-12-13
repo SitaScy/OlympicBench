@@ -30,6 +30,8 @@ jobs:
           uv pip install --python .venv/bin/python -e ".[dev]"
       - name: Lint
         run: .venv/bin/ruff check src tests scripts
+      - name: Check calibration against source fingerprints
+        run: .venv/bin/python scripts/verify_calibration.py
       - name: Core and replay tests
         run: .venv/bin/pytest -q tests/core tests/replay
       - name: Baselines on one event

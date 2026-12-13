@@ -83,6 +83,8 @@ def test_harbor_package_schema_fingerprint_and_isolation(event_id: str) -> None:
     assert cfg["environment"]["memory_mb"] == 4096
     assert cfg["environment"]["gpus"] == 0
     assert cfg["verifier"]["environment_mode"] == "separate"
+    meta = discover_events()[event_id].META
+    assert cfg["verifier"]["timeout_sec"] > len(meta.eval_seeds) * meta.max_episode_seconds / meta.control_dt * 0.025
     assert cfg["verifier"]["environment"]["allow_internet"] is False
     for scope in (cfg["agent"], cfg["environment"], cfg["verifier"]["environment"]):
         assert scope["network_mode"] == "no-network"

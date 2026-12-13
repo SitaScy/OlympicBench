@@ -167,7 +167,12 @@ def _wind(wind: Any) -> dict[str, Any]:
     }
 
 
-def _finish(ctx: AnnotationContext, t: float, value: float, pos: Any) -> None:
+def _finish(ctx: AnnotationContext, t: float, pos: Any) -> None:
+    # A crossing can precede disqualification. Only the judge's final mark
+    # includes every applicable penalty and integrity decision.
+    if not (ctx.result.valid and ctx.result.integrity_ok and math.isfinite(ctx.result.raw_score)):
+        return
+    value = float(ctx.result.raw_score)
     ctx.mark(t, "finish", pos=pos, value=value, label=f"{value:.2f} s")
 
 
@@ -184,7 +189,7 @@ def _sprint_100m(ctx: AnnotationContext) -> None:
     _gun(ctx, ev.go_time)
     if ev.finish_time is not None and ev.sprint_time is not None:
         y = ctx.kin.body_at("torso_link", ev.finish_time)[1]  # from frames
-        _finish(ctx, ev.finish_time, round(float(ev.sprint_time), 4), [mod.FINISH_X, y, 0.0])
+        _finish(ctx, ev.finish_time, [mod.FINISH_X, y, 0.0])
     ctx.physics.update(
         start_x=0.0,
         finish_x=mod.FINISH_X,
@@ -215,7 +220,7 @@ def _hurdles_110m(ctx: AnnotationContext) -> None:
             ctx.mark(kin.times[k], "hurdle_knock", pos=traj[k], label=f"H{i + 1}")
     if ev.finished and ev.race_time is not None and ev.finish_sim_time is not None:
         y = kin.body_at("torso_link", ev.finish_sim_time)[1]  # from frames
-        _finish(ctx, ev.finish_sim_time, round(float(ev.race_time) + ctx.result.metrics["knock_penalty_s"], 4), [mod.FINISH_X, y, 0.0])
+        _finish(ctx, ev.finish_sim_time, [mod.FINISH_X, y, 0.0])
     ctx.physics.update(
         start_x=0.0,
         finish_x=mod.FINISH_X,
@@ -230,9 +235,8 @@ def _race_walk(ctx: AnnotationContext) -> None:
     ev, mod = ctx.event, ctx.module
     _gun(ctx, ev.gun_time)
     if ev.finish_time is not None:
-        value = round(max(0.01, float(ev.finish_time - ev.gun_time)), 4)
         y = ctx.kin.body_at("torso_link", ev.finish_time)[1]  # from frames
-        _finish(ctx, ev.finish_time, value, [mod.FINISH_X, y, 0.0])
+        _finish(ctx, ev.finish_time, [mod.FINISH_X, y, 0.0])
     ctx.physics.update(
         start_x=0.0,
         finish_x=mod.FINISH_X,
@@ -465,9 +469,7 @@ def _swimming(ctx: AnnotationContext) -> None:
     ev, mod = ctx.event, ctx.module
     if ev.finish_time is not None:
         y = ctx.kin.body_at("torso_link", ev.finish_time)[1]  # from frames
-        _finish(
-            ctx, ev.finish_time, round(float(ev.finish_time), 4), [mod.POOL_LENGTH, y, mod.WATER_Z]
-        )
+        _finish(ctx, ev.finish_time, [mod.POOL_LENGTH, y, mod.WATER_Z])
     ctx.physics.update(
         water_z=mod.WATER_Z,
         pool_length=mod.POOL_LENGTH,
@@ -481,7 +483,7 @@ def _cycling(ctx: AnnotationContext) -> None:
     ev, mod = ctx.event, ctx.module
     if ev.finish_time is not None:
         y = ctx.kin.body_at("bike_frame", ev.finish_time)[1]  # from frames
-        _finish(ctx, ev.finish_time, round(float(ev.finish_time), 4), [mod.TRACK_LENGTH_M, y, 0.0])
+        _finish(ctx, ev.finish_time, [mod.TRACK_LENGTH_M, y, 0.0])
     ctx.physics.update(
         start_x=0.0,
         finish_x=mod.TRACK_LENGTH_M,
@@ -521,7 +523,7 @@ def _triathlon(ctx: AnnotationContext) -> None:
                 value=v,
                 label=f"RUN {v:.2f} s",
             )
-        _finish(ctx, ev.finish_time, round(float(ev.finish_time), 4), [mod.FINISH_X_M, y, 0.0])
+        _finish(ctx, ev.finish_time, [mod.FINISH_X_M, y, 0.0])
     ctx.physics.update(
         water_z=mod.WATER_Z_M,
         swim_start_x=mod.SWIM_START_X_M,
@@ -547,7 +549,7 @@ def _alpine_skiing(ctx: AnnotationContext) -> None:
     ev = ctx.event
     if ev.finished and ev.finish_sim_time is not None and ev.race_time is not None:
         pos = ctx.kin.body_at("pelvis", ev.finish_sim_time)
-        _finish(ctx, ev.finish_sim_time, round(float(ev.race_time), 4), pos)
+        _finish(ctx, ev.finish_sim_time, pos)
     ctx.physics.update(
         gates_passed=sum(bool(g) for g in ev.gate_passed),
         total_gates=len(ev.gate_passed),
@@ -560,12 +562,13 @@ def _ski_jumping(ctx: AnnotationContext) -> None:
     if ev.takeoff_time is not None:
         ctx.mark(ev.takeoff_time, "takeoff", pos=ctx.kin.body_at("pelvis", ev.takeoff_time))
     if ev.landed and ev.first_landing_time is not None and ctx.result.valid:
-        pos = ctx.kin.body_at("pelvis", ev.first_landing_time)
+        # Match the judge's contacting binding centroid at the physics tick.
+        x, y = ev.touchdown_x, ev.touchdown_y
         val = float(ctx.result.raw_score)
         ctx.mark(
             ev.first_landing_time,
             "landing_mark",
-            pos=[pos[0], pos[1], 0.0],
+            pos=[x, y, ctx.module.landing_surface_z(x)],
             value=val,
             label=f"{val:.2f} m",
         )

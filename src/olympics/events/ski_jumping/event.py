@@ -285,6 +285,7 @@ class SkiJumpingEvent(BaseOlympicEvent):
         self.landed: bool = False
         self.first_landing_time: float | None = None
         self.touchdown_x: float | None = None
+        self.touchdown_y: float | None = None
         self.touchdown_contact_x: float | None = None
         self.jump_distance_m: float = 0.0
         self.max_height_above_slope: float = 0.0
@@ -692,6 +693,7 @@ class SkiJumpingEvent(BaseOlympicEvent):
         self.landed = False
         self.first_landing_time = None
         self.touchdown_x = None
+        self.touchdown_y = None
         self.touchdown_contact_x = None
         self.jump_distance_m = 0.0
         self.max_height_above_slope = 0.0
@@ -910,7 +912,7 @@ class SkiJumpingEvent(BaseOlympicEvent):
         lski_con = False
         rski_con = False
         landing_ski_contacts_x: list[float] = []
-        landing_ski_binding_x: list[float] = []
+        landing_ski_bindings: list[np.ndarray] = []
         non_ski_inrun_hit: str | None = None
         non_ski_landing_hit: str | None = None
 
@@ -933,7 +935,7 @@ class SkiJumpingEvent(BaseOlympicEvent):
                     rski_con = True
                 if world_gid in self._landing_gids and cx > 0.0:
                     landing_ski_contacts_x.append(cx)
-                    landing_ski_binding_x.append(float(data.xpos[robot_bid, 0]))
+                    landing_ski_bindings.append(data.xpos[robot_bid, :2])
             else:
                 bname = mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_BODY, robot_bid) or f"body_{robot_bid}"
                 if is_g1_robot_body(bname):
@@ -986,12 +988,15 @@ class SkiJumpingEvent(BaseOlympicEvent):
                 self.landed = True
                 self.first_landing_time = t
                 self.touchdown_contact_x = float(np.mean(landing_ski_contacts_x))
-                self.touchdown_x = max(0.0, float(np.mean(landing_ski_binding_x)))
+                x, y = np.mean(landing_ski_bindings, axis=0)
+                self.touchdown_x = max(0.0, float(x))
+                self.touchdown_y = float(y)
                 self.jump_distance_m = distance_along_hill(self.touchdown_x)
             elif non_ski_landing_hit is not None:
                 self.landed = True
                 self.first_landing_time = t
                 self.touchdown_x = max(0.0, pelvis_x)
+                self.touchdown_y = pelvis_y
                 self.jump_distance_m = 0.0
                 self.record_foul(
                     "LANDING_CRASH_FOUL",
@@ -1096,6 +1101,7 @@ class SkiJumpingEvent(BaseOlympicEvent):
             metrics={
                 "jump_distance_m": round(self.jump_distance_m, 4),
                 "touchdown_x_m": round(self.touchdown_x, 4) if self.touchdown_x is not None else None,
+                "touchdown_y_m": round(self.touchdown_y, 4) if self.touchdown_y is not None else None,
                 "touchdown_contact_x_m": (
                     round(self.touchdown_contact_x, 4) if self.touchdown_contact_x is not None else None
                 ),

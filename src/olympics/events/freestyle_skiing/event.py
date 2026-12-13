@@ -680,7 +680,7 @@ class FreestyleSkiingEvent(BaseOlympicEvent):
         ski_contact = l_con or r_con
 
         # 1. Detect launch past kicker lip (x >= 0.05 m with both skis airborne)
-        if not self.taken_off and float(px) >= 0.05 and not ski_contact:
+        if not self.crashed and not self.taken_off and float(px) >= 0.05 and not ski_contact:
             self.taken_off = True
             self.takeoff_time = t
 
@@ -826,7 +826,9 @@ class FreestyleSkiingEvent(BaseOlympicEvent):
 
         # Partial credit only after launch, with no boundary or gap violation.
         progress = 0.0
-        if self.taken_off and not self.out_of_bounds and not any(f.code == "GAP_FOUL" for f in self.fouls):
+        if self.taken_off and not self.out_of_bounds and not any(
+            f.code in {"GAP_FOUL", "NO_TAKEOFF_FOUL"} for f in self.fouls
+        ):
             progress = 0.5
             if self.landed and self.landing_time is not None and self.landing_x_m >= LAND_START_X:
                 ride = max(0.0, (self.crash_time or t) - self.landing_time)

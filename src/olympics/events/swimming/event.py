@@ -395,7 +395,7 @@ class SwimmingEvent(BaseOlympicEvent):
             if self.has_foul() and self.first_foul_time is None:
                 self.first_foul_time = float(data.time)
 
-            if reach_x >= POOL_LENGTH:
+            if reach_x >= POOL_LENGTH and not self.has_foul():
                 self.finish_time = float(data.time)
 
     def get_obs(self, model: mujoco.MjModel, data: mujoco.MjData) -> dict[str, np.ndarray]:

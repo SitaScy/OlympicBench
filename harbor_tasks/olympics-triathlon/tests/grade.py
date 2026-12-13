@@ -8,6 +8,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from olympics.core.runner import evaluate_event
+from olympics.core.scoring import passes_event
 
 EVENT_ID = "triathlon"
 DEFAULT_EVAL_SEEDS = [0, 101, 202, 303, 404]
@@ -63,11 +64,7 @@ def main() -> int:
             max_workers=1,
         )
         all_integrity_ok = all(a.integrity_ok for a in res.attempts)
-        passed = (
-            all_integrity_ok
-            and res.valid_attempts >= MIN_VALID_ATTEMPTS
-            and res.normalized_score >= PASS_POINTS_THRESHOLD
-        )
+        passed = passes_event(res, MIN_VALID_ATTEMPTS, PASS_POINTS_THRESHOLD)
         raw_val = res.best_raw_score if (res.valid_attempts > 0) else (0.0 if False else None)
         metrics = {
             "event_id": EVENT_ID,

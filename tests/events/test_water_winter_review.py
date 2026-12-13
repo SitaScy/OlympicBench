@@ -101,6 +101,19 @@ def test_curling_post_release_contact_and_foot_line():
     assert "FALL_FOUL" in {f.code for f in event.fouls}
 
 
+def test_approach_crash_cannot_earn_launch_credit():
+    event = make_event("freestyle_skiing")
+    event.reset()
+    event.crashed = True
+    event.crash_time = 0
+    event.record_foul("NO_TAKEOFF_FOUL", "Approach crash")
+    event.data.qpos[:3] = (1.0, 0.0, Z_LIP + 2.0)
+    mujoco.mj_forward(event.model, event.data)
+    event.post_substep(event.model, event.data)
+    assert not event.taken_off
+    assert event.judge(event.model, event.data).partial_progress == 0
+
+
 def test_freestyle_no_credit_for_waist_oscillation_or_flash_grab():
     event = make_event("freestyle_skiing")
     event.reset()

@@ -119,3 +119,14 @@ def test_off_board_feedback_is_masked():
     ev.reset(seed=0)
     ev._last_shot_offset_yz[:] = [0.321, 0.05]
     assert not ev.get_obs(ev.model, ev.data)["last_shot_offset_yz"].any()
+
+
+def test_rounding_does_not_grant_a_pass():
+    from olympics.core.scoring import passes_event
+
+    meta = make_event("sprint_100m").META
+    late = AttemptResult("sprint_100m", 0, True, 15.0001, "s", False)
+    rounded = aggregate_event_attempts(meta, "late", [late] * 5)
+    assert rounded.normalized_score == 650 and not passes_event(rounded)
+    late.raw_score = 15
+    assert passes_event(aggregate_event_attempts(meta, "silver", [late] * 5))
