@@ -22,7 +22,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install OSMesa
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libosmesa6-dev libgl1
+        run: |
+          # These libraries are in Ubuntu. Avoid unrelated vendor feeds on hosted runners.
+          if test -s /etc/apt/sources.list.d/ubuntu.sources; then
+            sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources \
+              -o Dir::Etc::sourceparts=- update
+          else
+            sudo apt-get update
+          fi
+          sudo apt-get install -y --no-install-recommends libosmesa6-dev libgl1
       - uses: astral-sh/setup-uv@v6
       - name: Install OlympicBench
         run: |

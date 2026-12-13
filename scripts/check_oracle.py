@@ -30,12 +30,13 @@ def check_oracle(event: str, schedule: str, directory: Path) -> None:
             assert abs(a["raw_score"] - m["race_time_s"] - m["knock_penalty_s"]) < 1e-4
             times.append(a["raw_score"])
     assert len(times) == metrics["valid_attempts"]
-    if schedule == "public":
-        assert len(times) >= 3, metrics
     qualified = len(times) >= 3 and min(times) <= 16.0
     assert metrics["success"] == qualified
     assert metrics["reward"] == float(qualified)
-    if not qualified:
+    if schedule == "public":
+        assert qualified, metrics
+        assert any(a["valid"] and a["metrics"]["hurdles_cleared"] == 5 for a in attempts)
+    elif not qualified:
         print(f"::warning::Hurdles oracle did not qualify on the {schedule} schedule")
 
 
