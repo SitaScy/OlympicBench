@@ -1,6 +1,6 @@
 # OlympicBench — Development calibration
 
-Generated: `2026-12-13 22:59:37Z`
+Generated: `2026-12-13 23:17:26Z`
 Total registered events: **19** (Unitree G1 43-DoF full-body humanoid, 5 seeds per event, standard mode, local in-process runs, public seeds).
 
 ## Per-Event 3-Tier Baseline Results vs. Historical Reference Marks
@@ -14,7 +14,7 @@ Total registered events: **19** (Unitree G1 43-DoF full-body humanoid, 5 seeds p
 | `freestyle_skiing` *Freestyle Skiing Big Air (G1-scaled ramp)* | winter | pts | 0 pts | 48.41pts (470, BRONZE, 5/5) | **85.96pts** (**871**, GOLD, 5/5, μ=82.77±2.36pts, CoT=0.35) | Simulation rubric only | Simulation rubric only |
 | `golf_drive` *Golf Long Drive (carry on a 24 m wide fairway)* | precision | m | 0 pts | 13.09m (175, PARTICIPANT, 5/5) | **33.98m** (**420**, BRONZE, 5/5, μ=20.26±7.83m, CoT=2.43) | 390.4 m (427 yd) *(OR: 302.7 m (331 yd))* | 10.6% / 14.9% |
 | `hammer_throw` *Hammer Throw (Men 7.26 kg / Women 4 kg)* | throwing | m | 0 pts | 5.68m (520, BRONZE, 5/5) | **14.84m** (**914**, GOLD, 5/5, μ=12.85±1.06m, CoT=17.43) | 86.74 m *(OR: 84.80 m)* | 17.1% / 24.0% |
-| `high_jump` *High Jump* | jumping | m | 0 pts | 0.57m (511, BRONZE, 5/5) | **0.60m** (**552**, BRONZE, 5/5, μ=0.57±0.02m, CoT=4.83) | 2.45 m *(OR: 2.39 m)* | 24.6% / 34.4% |
+| `high_jump` *High Jump* | jumping | m | 0 pts | 0.57m (511, BRONZE, 5/5) | **0.96m** (**903**, GOLD, 5/5, μ=0.89±0.05m, CoT=3.51) | 2.45 m *(OR: 2.39 m)* | 39.2% / 55.0% |
 | `hurdles_110m` *110m Hurdles (22m / 5 hurdles, G1-scaled)* | track | s | 0 pts | 28.11s (387, PARTICIPANT, 5/5) | **17.35s** (**608**, BRONZE, 4/5, μ=17.46±0.07s, CoT=1.75) | 12.80 s *(OR: 12.91 s)* | 19.7% / 23.3% |
 | `javelin_throw` *Javelin Throw (Men 800 g / Women 600 g)* | throwing | m | 0 pts | 2.13m (482, BRONZE, 5/5) | **4.93m** (**876**, GOLD, 5/5, μ=4.50±0.40m, CoT=8.28) | 98.48 m *(OR: 92.97 m)* | 5.0% / 7.0% |
 | `long_jump` *Long Jump* | jumping | m | 0 pts | 0.79m (488, BRONZE, 5/5) | **1.81m** (**886**, GOLD, 4/5, μ=1.71±0.10m, CoT=2.75) | 8.95 m *(OR: 8.90 m)* | 20.3% / 28.4% |
@@ -35,4 +35,4 @@ These are sums of best scores, including below-pass scores. The archived v1 lead
 | :--- | :---: | :---: |
 | `NullPolicy` | 0.0 | 0.0 |
 | `NaivePolicy` | 4906.0 | 8822.9 |
-| `ReferencePolicy` | **8198.0** | **15558.9** |
+| `ReferencePolicy` | **8549.0** | **15909.9** |

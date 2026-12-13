@@ -6,7 +6,7 @@
     "mujoco": "4.1.0",
     "numpy": "2.5.5"
   },
-  "generated_at_utc": "2026-12-13T22:59:37.156244+00:00",
+  "generated_at_utc": "2026-12-13T23:17:26.446190+00:00",
   "humanoid_model": "assets/menagerie/unitree_g1/g1_with_hands.xml",
   "menagerie_commit": "526cc497b73413ecd990200b926be9357c6e6b26",
   "core_sha256": "4416f31e21d4ecd70a2f92c1aeba94f873edf16d9376099cc739a960c51c37f5",
@@ -17,22 +17,22 @@
     "all": {
       "null": 0.0,
       "naive": 8822.9,
-      "reference": 15558.91
+      "reference": 15909.88
     },
     "decathlon": {
       "null": 0.0,
       "naive": 4906.04,
-      "reference": 8197.99
+      "reference": 8548.96
     },
     "passed_points": {
       "null": 0.0,
       "naive": 0.0,
-      "reference": 13978.96
+      "reference": 14882.05
     },
     "passed_events": {
       "null": 0,
       "naive": 0,
-      "reference": 16
+      "reference": 17
     }
   },
   "certified_human_records": {
@@ -2237,8 +2237,8 @@
         "human_or_display": "2.39 m",
         "paris_2024_gold": "2.36 m",
         "course_equiv_wr": 2.45,
-        "pct_of_human_wr": 24.6,
-        "stature_scaled_pct": 34.4,
+        "pct_of_human_wr": 39.2,
+        "stature_scaled_pct": 55.0,
         "beats_human_course_wr": false
       },
       "null": {
@@ -2362,61 +2362,61 @@
         ]
       },
       "reference": {
-        "best": 0.6017,
-        "mean_raw": 0.573,
-        "std_raw": 0.0199,
-        "pts": 552.12,
-        "mean_pts": 516.27,
-        "std_pts": 24.86,
-        "mean_cot": 4.831,
-        "medal": "BRONZE",
+        "best": 0.9615,
+        "mean_raw": 0.8857,
+        "std_raw": 0.0515,
+        "pts": 903.09,
+        "mean_pts": 861.09,
+        "std_pts": 39.85,
+        "mean_cot": 3.507,
+        "medal": "GOLD",
         "valid": 5,
         "total": 5,
-        "passed": false,
+        "passed": true,
         "attempts": [
           {
             "seed": 0,
             "valid": true,
-            "raw": 0.5535,
-            "pts": 491.88,
+            "raw": 0.9615,
+            "pts": 903.09,
             "fouls": [],
             "integrity_errors": []
           },
           {
             "seed": 101,
             "valid": true,
-            "raw": 0.6017,
-            "pts": 552.12,
+            "raw": 0.9071,
+            "pts": 883.23,
             "fouls": [],
             "integrity_errors": []
           },
           {
             "seed": 202,
             "valid": true,
-            "raw": 0.5831,
-            "pts": 528.87,
+            "raw": 0.8725,
+            "pts": 861.89,
             "fouls": [],
             "integrity_errors": []
           },
           {
             "seed": 303,
             "valid": true,
-            "raw": 0.5478,
-            "pts": 484.75,
+            "raw": 0.8027,
+            "pts": 786.33,
             "fouls": [],
             "integrity_errors": []
           },
           {
             "seed": 404,
             "valid": true,
-            "raw": 0.579,
-            "pts": 523.75,
+            "raw": 0.8849,
+            "pts": 870.93,
             "fouls": [],
             "integrity_errors": []
           }
         ]
       },
-      "code_sha256": "c60991805d42444ad7d18df63e6f7a3c16d6344b4203ff97dc81f793a5dc0c19"
+      "code_sha256": "9391b1aadd4673607811599e14ef371114ae63e3893afd6c0986aa6a00788589"
     },
     "hurdles_110m": {
       "event_id": "hurdles_110m",
