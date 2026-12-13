@@ -49,9 +49,9 @@ def test_providers_and_baselines() -> None:
 
 def test_team_for_fallbacks() -> None:
     assert team_for("reference").provider == "baseline"
-    assert team_for("gpt-7-nova").provider == "openai"
+    assert team_for("gpt-7-nova").provider == "baseline"
     assert team_for("gpt-7-nova").display_name == "gpt-7-nova"
-    assert team_for("gemini-9-test").provider == "google"
+    assert team_for("gemini-9-test").provider == "baseline"
     assert team_for("mystery").provider == "baseline"
     json.dumps(registry())
 

@@ -48,22 +48,13 @@ BASELINE_TEAMS: dict[str, ModelTeam] = {
     "reference": ModelTeam("Reference", "baseline", "#e5e7eb"),
 }
 
-_PREFIX_PROVIDERS = (
-    ("gpt", "openai"),
-    ("gemini", "google"),
-)
-
-
 def team_for(agent_id: str) -> ModelTeam:
-    """Team for a model/baseline id; unknown ids keep their id as name and a guessed provider."""
+    """Team for a model/baseline id; unknown ids keep their id as name and neutral colours."""
     if agent_id in MODEL_TEAMS:
         return MODEL_TEAMS[agent_id]
     if agent_id in BASELINE_TEAMS:
         return BASELINE_TEAMS[agent_id]
-    provider = next(
-        (p for prefix, p in _PREFIX_PROVIDERS if agent_id.lower().startswith(prefix)), "baseline"
-    )
-    return ModelTeam(agent_id, provider, PROVIDERS[provider].primary)
+    return ModelTeam(agent_id, "baseline", PROVIDERS["baseline"].primary)
 
 
 def registry() -> dict[str, object]:

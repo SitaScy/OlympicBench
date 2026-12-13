@@ -75,9 +75,10 @@ describe('teams registry', () => {
     expect(base.preview).toBe(true);
   });
 
-  it('guesses providers for unknown model ids like teams.py', () => {
-    expect(modelInfo('gemini-9-pro').provider).toBe('google');
-    expect(modelInfo('gpt-9').provider).toBe('openai');
+  it('uses neutral colours for unregistered names unless a provider was supplied', () => {
+    expect(modelInfo('gemini-9-pro').provider).toBe('baseline');
+    expect(modelInfo('gpt-9').provider).toBe('baseline');
+    expect(modelInfo('constructor').provider).toBe('baseline');
     expect(modelInfo('mystery-model').provider).toBe('baseline');
     expect(modelInfo('x', { provider: 'google', displayName: 'X1' })).toMatchObject({ displayName: 'X1', provider: 'google' });
     expect(modelInfo('x', { provider: 'unknown-lab' }).provider).toBe('baseline');

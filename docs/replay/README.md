@@ -6,6 +6,10 @@ OlympicBench attempts are recorded as compact motion files (`.olyr`: gzip of a J
 
 *100m sprint (G1-scaled 25 m): night stadium, starter with pistol, live standings, bench record line.*
 
+## Participant affiliations
+
+The provider label identifies the model family used in a run. It does not establish who submitted the controller, organizational affiliation, sponsorship or endorsement. A registered model ID uses its registry entry. Other names receive neutral colours unless the recording supplies an explicit recognized provider. Imported recording metadata is self-reported.
+
 ## Run it
 
 ```bash
