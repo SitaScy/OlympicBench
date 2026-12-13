@@ -1,4 +1,4 @@
-"""Standard 6-check verification suite for High Jump."""
+"""Verification suite for High Jump."""
 
 from __future__ import annotations
 
@@ -8,12 +8,14 @@ from typing import Any
 import numpy as np
 import pytest
 
+from olympics.core.athletics import ground_contacts
 from olympics.core.recorder import ReplayRecorder
 from olympics.core.runner import evaluate_event, run_attempt
+from olympics.core.scoring import passes_event
 from olympics.events.high_jump.baselines.naive_policy import NaivePolicy
 from olympics.events.high_jump.baselines.null_policy import NullPolicy
 from olympics.events.high_jump.baselines.reference_policy import ReferencePolicy
-from olympics.events.high_jump.event import BAR_HEIGHT, HighJumpEvent
+from olympics.events.high_jump.event import BAR_HEIGHT, POST_LANDING_SETTLE_S, HighJumpEvent
 from olympics.sdk import AthletePolicy, G1StandingHelper
 
 
@@ -123,14 +125,42 @@ def _tiers():
     return null_res, naive_res, ref_res
 
 
-@pytest.mark.xfail(
-    strict=True, raises=AssertionError,
-    reason="The original medal calibration predates the revised contact and judging rules",
-)
 def test_high_jump_historical_calibration(_tiers) -> None:
     _, naive_res, ref_res = _tiers
     assert ref_res.best_raw_score >= naive_res.best_raw_score * 1.35
     assert ref_res.medal == "GOLD"
+
+
+def test_high_jump_isolated_reference() -> None:
+    result = evaluate_event(
+        "high_jump",
+        "olympics.events.high_jump.baselines.reference_policy:ReferencePolicy",
+        isolated=True,
+    )
+    assert passes_event(result)
+    assert result.medal == "GOLD"
+    assert result.valid_attempts == len(HighJumpEvent.META.eval_seeds)
+    for attempt in result.attempts:
+        assert not attempt.fouls
+        assert attempt.metrics["bar_intact"]
+        assert attempt.raw_score == attempt.metrics["min_plane_z_m"]
+        assert attempt.metrics["landing_time_s"] is not None
+        assert (
+            attempt.duration_s >= attempt.metrics["landing_time_s"] + POST_LANDING_SETTLE_S - 1e-3
+        )
+        assert not attempt.metrics.get("integrity_warnings")
+
+
+def test_high_jump_slow_start_lands_on_mat() -> None:
+    # With a fixed takeoff time this slower approach knocks the bar on the way down.
+    event = HighJumpEvent()
+    attempt = run_attempt(event, ReferencePolicy(), seed=510)
+    assert attempt.valid and attempt.integrity_ok
+    assert attempt.raw_score >= event.META.silver_threshold
+    surfaces = {
+        event.model.geom(gid).name for _, gid, _ in ground_contacts(event.model, event.data)
+    }
+    assert surfaces == {"landing_mat"}
 
 
 def test_high_jump_three_tier_differentiation(_tiers) -> None:
