@@ -239,7 +239,7 @@ class ReferencePolicy(AthletePolicy):
             n_b = R_p.T @ n_w
             pe = math.atan2(float(n_b[0]), float(n_b[2]))
             re = math.atan2(float(n_b[1]), float(n_b[2]))
-            u_p = -1.05 * pe + 0.20 * wy
+            u_p = -0.84 * pe + 0.04 * wy
             u_r = 0.24 * re + 0.04 * wx
             dk = float(np.clip(0.65 * re + 0.10 * wx, -0.30, 0.30))
             sh_p = float(np.clip(0.10 - 2.2 * pe + 0.22 * wy, -1.1, 0.35))

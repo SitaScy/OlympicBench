@@ -1,65 +1,64 @@
 # Harbor task packages
 
-`harbor_tasks/` holds one Harbor / Terminal-Bench 4.0 package per event:
+Each event in `harbor_tasks/` has a Harbor / Terminal-Bench package. The local development packages include the isolation changes below. The public [Harbor registry](https://hub.harborframework.com/orgs/olympicbench/datasets/OlympicBench) serves its own published versions. A local export does not update the registry.
 
 ```
 harbor_tasks/
-├── dataset.toml         # the 19 tasks, pinned by content digest
+├── dataset.toml           # 19 local task content digests
 └── olympics-<event>/
-    ├── task.toml            # schema 1.4: resources, timeouts, rank keys, canary GUID
-    ├── instruction.md       # problem statement + deliverable and grading contract
-    ├── instruction.zh.md    # Chinese version
-    ├── environment/         # agent container: Dockerfile, public_eval.py, starter_policy.py
-    ├── solution/            # solve.sh + policy.py (the Reference policy as SubmittedPolicy)
-    ├── tests/               # test.sh + grade.py (isolated 5-seed verifier)
+    ├── task.toml          # schema 1.4, resource limits and network policies
+    ├── instruction.md
+    ├── instruction.zh.md
+    ├── environment/       # Dockerfile, sealed.zip, starter and nominal evaluator
+    ├── solution/          # oracle only
+    ├── tests/             # separate verifier only
     └── FINGERPRINT.sha256
 ```
 
-- The agent image builds from `python:3.12-slim`. Docker needs network access during the build to install MuJoCo dependencies and clone this repository. The agent gets 2 CPUs, 4 GB of memory, no GPU and a 3600 s timeout. The verifier runs in a separate environment without internet access.
-- Inside the container, `python3 /app/public_eval.py /app/policy.py` scores the nominal seed; `--keyframes <dir> --camera side` exports HUD-annotated PNG keyframes and `--video <file.mp4>` records the rollout.
-- `tests/grade.py` writes `metrics.json`, `reward.json` and `review.json` to `/logs/verifier`. Tasks rank by `success`, then Olympics points, then the best raw mark.
-- `OLYMPICS_EVAL_SEEDS` overrides the seed list, and `OLYMPICS_SEED_SALT` salts every non-nominal seed so held-out perturbations cannot be overfitted. The nominal seed `0` is shared by public debugging and grading.
-- `scripts/build_sealed_package.py --event <event> --out <dir>` builds the agent-visible copy of the `olympics` package for one event: `core`, `sdk` and that event without baselines or tests, with the held-out `eval_seeds` rewritten to `(0,)`, plus the G1 assets.
+## Run the local task
 
-## Harbor registry
-
-The 19 tasks and the dataset are publicly published as [`olympicbench/OlympicBench`](https://hub.harborframework.com/orgs/olympicbench/datasets/OlympicBench) (no login required to download or run):
+Install Harbor and start Docker, then run the local package from the repository root.
 
 ```bash
 uv tool install harbor
-
-# Download one task or all 19 tasks
-harbor download olympicbench/olympics-long-jump@v1 --export -o local-tasks
-harbor download olympicbench/OlympicBench@v1 --export -o local-tasks
-
-# Run the full dataset (-d / --dataset) or a single task (-t / --task)
-harbor run -d olympicbench/OlympicBench@v1 --agent <agent> --model <model>
-harbor run -t olympicbench/olympics-long-jump@v1 --agent oracle
+harbor run --path harbor_tasks/olympics-long-jump --agent oracle
 ```
 
-Omitting `@v1` resolves to `@latest` (currently aligned with `v1`).
+Docker needs network access to build the image. At runtime, Harbor applies `no-network` to the agent and both environments. The agent gets 2 CPUs, 4 GB memory, no GPU and 3600 seconds. Only `/app/policy.py` transfers to a separate grading environment.
 
-After re-exporting the packages, refresh the pinned digests and publish again:
+In the agent environment, run `python3 /app/public_eval.py /app/policy.py` for nominal seed 0. Add `--keyframes /app/debug_frames --camera side` for stills or `--video /app/attempt.mp4` for video.
+
+## What is included
+
+The exporter snapshots the current working tree into each task's deterministic `environment/sealed.zip`. Both environments use that event's runtime, including the public simulator, rule code, SDK and event-specific kinematics. The archive holds only nominal seed 0 and excludes other events, baseline policies, tests and solutions. This is a white-box physics benchmark.
+
+The Dockerfile verifies the archive hash and pins the Python image digest and direct Python dependency versions. A separate build stage checks the SHA-256 of the published 1.3.0 wheel and supplies only the unchanged G1 model assets. Its Python code never enters the runtime image. Changes to the local asset tree require an updated asset pin. System packages and transitive dependencies can still vary across builds.
+
+## Grading boundary
+
+The Linux verifier starts as root in the disposable grading container. Its launcher restricts access to `/tests` and `/logs/verifier`. Each seed runs sequentially in a fresh policy process with UID/GID 65534, no supplementary groups and a restricted environment. The policy receives no seed field in `reset(meta)`. Replies are bounded byte frames with numeric actions. The verifier measures each request and response, including IPC, against 25 ms. The sixth overrun invalidates the attempt. A 2 s watchdog handles a stalled step.
+
+The verifier writes `metrics.json`, `reward.json`, `instance_details.json` and `review.json` under `/logs/verifier`. The task ranks by success, then normalized points, then the best physical mark.
+
+For a private evaluation, set `OLYMPICS_SEED_SALT` only in the verifier and retain it privately for reproducible reruns. Without it the perturbations follow the public, deterministic seed schedule. Seed 0 always stays nominal. `OLYMPICS_EVAL_SEEDS` overrides the schedule for diagnostics. Do not include either variable in the agent environment or image.
+
+Use a disposable, resource-limited environment when running submissions from others. The local development command below runs against the packages installed on your machine. A non-root process keeps your local user permissions and can read the checkout, including its baselines. Reserve this command for trusted policies.
 
 ```bash
+work=$(mktemp -d)
+cp my_policy.py "$work/policy.py"
+OLYMPICS_APP_DIR="$work" OLYMPICS_VERIFIER_OUT="$work/results" \
+    .venv/bin/python -I harbor_tasks/olympics-long-jump/tests/grade.py
+```
+
+## Re-export and verify
+
+After a core, SDK, event or grader change, run these commands from the repository root. The exporter refreshes each task's SHA-256 fingerprint. Harbor computes separate registry-format digests for the local dataset. Neither command publishes anything.
+
+```bash
+.venv/bin/python scripts/export_harbor.py --event all
 harbor sync harbor_tasks/dataset.toml
-harbor publish harbor_tasks/ --tag v1 --public
+.venv/bin/python -m pytest tests/core/test_harbor_packages.py tests/core/test_runner_isolation.py
 ```
 
-## Grade a policy locally
-
-Grade a policy locally with the same verifier:
-
-```bash
-mkdir -p /tmp/app && cp my_policy.py /tmp/app/policy.py
-OLYMPICS_APP_DIR=/tmp/app OLYMPICS_VERIFIER_OUT=/tmp/verifier \
-    .venv/bin/python harbor_tasks/olympics-long-jump/tests/grade.py
-```
-
-## Re-export the packages
-
-Re-export the packages after changing an event (`--docker-image <image>` pins a prebuilt image and disables networking):
-
-```bash
-PYTHONPATH=src .venv/bin/python scripts/export_harbor.py --event all
-```
+For a standalone local simulator, run `.venv/bin/python scripts/build_sealed_package.py --event long_jump --out /tmp/ob-long-jump` with a fresh output directory. Add its `src` directory to the Python import path. To reuse a prebuilt image, export just that event with `--event long_jump --docker-image <repository>@sha256:<digest>`. The image must be built from that event's sealed environment. Verify its contents and digest before use.

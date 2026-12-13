@@ -1,4 +1,4 @@
-"""Reference baseline for Swimming: high-efficiency alternating freestyle crawl (GOLD tier)."""
+"""Reference baseline for Swimming: symmetric shoulder sweep and dolphin kick."""
 
 from __future__ import annotations
 
@@ -23,66 +23,43 @@ class ReferencePolicy(AthletePolicy):
         self._base_pose = self.helper.set_joints(
             zero,
             {
-                "left_shoulder_roll_joint": 1.48,
-                "right_shoulder_roll_joint": -1.48,
-                "left_elbow_joint": 0.30,
-                "right_elbow_joint": 0.30,
+                "left_shoulder_roll_joint": 0.55,
+                "right_shoulder_roll_joint": -0.55,
+                "left_elbow_joint": 1.40,
+                "right_elbow_joint": 1.40,
             },
         )
+        self._heading = 0.0
 
     def act(self, obs: dict[str, np.ndarray]) -> np.ndarray:
         assert self.helper is not None and self._base_pose is not None
+        # Smooth trunk yaw across strokes before adjusting differential arm sweep.
         t = float(obs["time"][0])
+        heading = obs["torso_xmat"].reshape(3, 3)[:, 2]
+        yaw = math.atan2(float(heading[1]), max(0.1, float(heading[0])))
+        self._heading = 0.9 * self._heading + 0.1 * yaw
+        y = float(obs["pelvis_pos"][1])
+        vy = float(obs["root_linvel"][1])
+        steer = float(np.clip(-self._heading - 0.4 * y - 0.5 * vy, -0.42, 0.42))
 
-        # Closed-loop heading, lane-centering, and pitch feedback from legal sensors
-        r_torso = obs["torso_xmat"].reshape(3, 3)
-        heading = r_torso[:, 2]
-        yaw_err = math.atan2(float(heading[1]), max(float(heading[0]), 0.1))
-        pitch_err = float(heading[2])
-        y_err = float(obs["lane_offset_y"][0])
-        current_y = float(obs["pool_current"][1])
+        # Symmetric pull with an above-water recovery and a dolphin kick.
+        phase = 2.0 * math.pi * 2.22 * t
+        kick = 2.0 * math.pi * 4.94 * t
+        c, s = math.cos(phase), math.sin(phase)
+        targets = {"waist_roll_joint": steer, "waist_pitch_joint": -0.01}
+        for side, sign in (("left", 1.0), ("right", -1.0)):
+            targets[f"{side}_shoulder_roll_joint"] = sign * (1.62 + 1.12 * c + 0.10 * s)
+            targets[f"{side}_shoulder_yaw_joint"] = sign * 2.51 * c * (1 + sign * 0.5 * steer)
+            targets[f"{side}_shoulder_pitch_joint"] = 2.24 - 0.87 * s + 0.8 * c
+            targets[f"{side}_elbow_joint"] = 0.16 if s > 0.0 else 1.30
+            targets[f"{side}_hip_pitch_joint"] = 0.17 * math.sin(kick) - 0.116
+            targets[f"{side}_knee_joint"] = 0.29 * (1.0 + math.cos(kick))
+            targets[f"{side}_ankle_pitch_joint"] = 0.45
 
-        # Positive steer turns left (+Y); feed-forward compensates cross-current
-        steer = float(np.clip(-2.2 * yaw_err - 1.05 * y_err - 2.5 * current_y, -0.55, 0.55))
-        pitch_trim = float(np.clip(0.35 * pitch_err, -0.28, 0.28))
-
-        targets: dict[str, float] = {
-            # Prone waist_roll rotates around local +X (world -Z) -> crisp yaw steering
-            "waist_roll_joint": float(np.clip(-0.80 * steer, -0.45, 0.45)),
-            "waist_pitch_joint": pitch_trim,
-        }
-
-        # Alternating circular freestyle crawl (2.75 Hz):
-        # Underwater pull phase (sin >= 0): shoulder_yaw sweeps wrist rapidly backward deep underwater
-        # Above-water recovery phase (sin < 0): shoulder_pitch lifts arm clear above WATER_Z (zero drag)
-        afreq = 2.75
-        sp_pull = 0.05
-        sp_rec = 1.95
-        sp_mid = 0.5 * (sp_pull + sp_rec)
-        sp_amp = 0.5 * (sp_rec - sp_pull)
-        for side, sign, phase_off in (("left", 1.0, 0.0), ("right", -1.0, 0.5)):
-            ph = 2.0 * math.pi * afreq * t + 2.0 * math.pi * phase_off
-            scale = float(np.clip(1.0 - 0.35 * sign * steer, 0.55, 1.05))
-            sy = sign * (2.60 * scale * math.cos(ph))
-            sp = sp_mid - sp_amp * math.sin(ph)
-            el = 0.08 if math.sin(ph) >= 0.0 else 0.72
-            targets[f"{side}_shoulder_roll_joint"] = sign * 1.48
-            targets[f"{side}_shoulder_yaw_joint"] = sy
-            targets[f"{side}_shoulder_pitch_joint"] = sp
-            targets[f"{side}_elbow_joint"] = el
-
-        # Coordinated 6-beat flutter kick (4.50 Hz) with pitch stabilization trim
-        kfreq = 4.50
-        for side, phase_off in (("left", 0.0), ("right", math.pi)):
-            ph = 2.0 * math.pi * kfreq * t + phase_off
-            c = math.cos(ph)
-            s = math.sin(ph)
-            targets[f"{side}_hip_pitch_joint"] = 0.56 * s + 0.20 * pitch_trim
-            targets[f"{side}_knee_joint"] = max(0.0, 0.46 + 0.40 * c)
-            targets[f"{side}_ankle_pitch_joint"] = 0.50
-
-        cmd = self.helper.set_joints(self._base_pose, targets)
-        return self.helper.blend(self._base_pose, cmd, min(1.0, t / 0.25))
+        cmd = self._base_pose.copy()
+        for name, angle in targets.items():
+            cmd[self.helper.idx(name)] = angle
+        return self.helper.blend(self._base_pose, cmd, min(1.0, t / 0.30))
 
 
 SubmittedPolicy = ReferencePolicy

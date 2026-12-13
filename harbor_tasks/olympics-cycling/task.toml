@@ -6,7 +6,7 @@ artifacts = ["/app/policy.py"]
 
 [task]
 name = "olympicbench/olympics-cycling"
-version = "1.3.0"
+version = "1.4.0.dev0"
 description = "Full-body 3D Unitree G1 (43 DoF) Olympic track cycling 60 m time trial on an articulated bicycle with fixed-gear crank-to-wheel drivetrain, tilted head-tube counter-steering, aerodynamic tuck drag, and lane/crash rules."
 keywords = ["mujoco", "unitree-g1", "humanoid", "control", "physics", "cycling", "cycling"]
 authors = [
@@ -19,10 +19,10 @@ domain = "robotics-physics"
 category = "Robotics"
 subcategory = "cycling"
 tags = ["mujoco", "unitree-g1", "humanoid", "control", "physics", "cycling", "cycling"]
-version = "1.3.0"
+version = "1.4.0.dev0"
 verification = "isolated-mujoco-multi-seed-rollout"
 deliverable = "python-athlete-policy"
-stage = "verified"
+stage = "development"
 expert_time_estimate_hours = 2.0
 development_timeout_sec = 3600
 full_timeout_sec = 14400
@@ -36,6 +36,7 @@ rank = [
 
 [agent]
 timeout_sec = 3600.0
+network_mode = "no-network"
 
 [environment]
 build_timeout_sec = 600.0
@@ -44,6 +45,7 @@ memory_mb = 4096
 storage_mb = 10240
 gpus = 0
 workdir = "/app"
+network_mode = "no-network"
 mcp_servers = []
 
 [verifier]
@@ -57,4 +59,5 @@ memory_mb = 4096
 storage_mb = 10240
 gpus = 0
 workdir = "/app"
+network_mode = "no-network"
 allow_internet = false

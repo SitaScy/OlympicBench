@@ -1,7 +1,7 @@
 # 25m Freestyle Swimming (`swimming`)
 
 ## Objective
-Control a full-body 3D **Unitree G1 humanoid (43 DoF, with Dex3 hands)** floating horizontally near the water surface (`z = 1.40 m`) to swim a **25.0 m short-course freestyle sprint** from `x = 0.80 m` to the electronic finish touch-pad at `x = 25.0 m` in the shortest possible time.
+Control a full-body 3D **Unitree G1 humanoid (43 DoF, with Dex3 hands)** floating horizontally near the water surface (`z = 1.40 m`) to swim a **25.0 m short-course freestyle sprint** from `x = 0.0 m` (foremost eligible touch point) to the electronic finish touch-pad at `x = 25.0 m` in the shortest possible time.
 
 ## Observation & Action Space
 - **Action (`dim=43`)**:
@@ -11,8 +11,10 @@ Control a full-body 3D **Unitree G1 humanoid (43 DoF, with Dex3 hands)** floatin
   - Event sensors: `head_pos`, `distance_to_finish`, `lane_offset_y`, `lane_half_width`, `water_surface_z`, `pool_current`, `pool_length`.
 
 ## Physics & Hydrodynamics
-- The pool spans `x ∈ [0.0, 25.0] m`, lane width `2.5 m` (`y ∈ [-1.25, +1.25] m`), water surface at `z = 1.40 m`, and pool floor at `z = 0.0 m`.
+- The timed section spans `x ∈ [0.0, 25.0] m`, lane width `2.5 m` (`y ∈ [-1.25, +1.25] m`), water surface at `z = 1.40 m`, and pool floor at `z = 0.0 m`.
 - Buoyancy, hull drag, and deterministic pool currents (`pool_current`) are modeled continuously via `HydrodynamicsHook`, paired with forearm/hand blade-element paddle drag (underwater pull vs. zero-drag above-water recovery) and oscillating-fin foot kick propulsion.
+
+The pool sprint and triathlon share a reduced-order model. Both directions use the same underwater paddle drag law at the wrist. Foot thrust acts at the ankle, is limited by the energy lost to transverse drag, and decays to zero at `1.40 m/s` forward water-relative speed. Hull drag includes cubic wave resistance above `1.55 m/s`.
 
 ## Official Rules & Fouls
 1. **`LANE_FOUL`**: Crossing outside the `2.5 m` lane boundary (`|y| > 1.25 m`) prior to touching the finish wall.
@@ -21,7 +23,8 @@ Control a full-body 3D **Unitree G1 humanoid (43 DoF, with Dex3 hands)** floatin
 
 ## Scoring
 - **Raw metric**: Finish time in seconds (`s`, **lower is better**).
-- **Medal thresholds**: Bronze `<= 26.5 s` (`400 pts`), Silver `<= 20.5 s` (`650 pts`), Gold `<= 17.5 s` (`850 pts`), World Record anchor `10.44 s` (`1000 pts`).
+- **Medal thresholds** · Bronze `26.5 s` (400 pts), Silver `20.5 s` (650 pts), Gold `17.5 s` (850 pts), Benchmark anchor `10.44 s` (1000 pts).
+- Scores interpolate linearly between thresholds through Gold. Above Gold, scores follow a logarithmic curve up to 1200 points.
 - **Evaluation**: Best valid attempt across 5 seeds (1 nominal + 4 perturbed with deterministic pool currents and slight starting pose variations).
 
 ---
@@ -39,5 +42,4 @@ Control a full-body 3D **Unitree G1 humanoid (43 DoF, with Dex3 hands)** floatin
    - The offline verifier loads `/app/policy.py:SubmittedPolicy` in a **subprocess-isolated runner** (your policy receives ONLY the legal `obs` dictionary and `meta`, never `MjModel` or `MjData`).
    - Evaluated across **5 seeds** (1 nominal seed `0` + 4 held-out perturbed seeds with realistic wind/pose/friction/current variations).
    - **Pass criterion (`reward = 1`)**: at least **3/5 valid attempts**, `integrity_ok == True`, and best score reaches at least **SILVER / Olympic Qualifying Standard** (`20.5 s`, lower is better, `>= 650` Olympics points).
-   - **Medal anchors**: Bronze = `26.5 s` (400 pts), Silver = `20.5 s` (650 pts), Gold = `17.5 s` (850 pts), World Record = `10.44 s` (1000 pts).
-4. **Prohibited**: Do not attempt network access, mutate simulator internals, return NaN/Inf actions, or exceed per-step compute limits (`25 ms/step` average).
+4. **Prohibited**: Do not attempt network access, mutate simulator internals, return NaN/Inf actions, or exceed per-step compute limits (`25 ms/step` measured by the verifier including IPC, at most five overruns per attempt).

@@ -8,7 +8,7 @@ import mujoco
 import numpy as np
 
 from olympics.core.base_event import AttemptResult, BaseOlympicEvent, EventMeta
-from olympics.core.physics_hooks import GripWeldHook, add_weld_equality
+from olympics.core.physics_hooks import GripWeldHook, add_weld_equality, body_velocity
 from olympics.core.robot_loader import (
     G1_NU,
     add_lookat_camera,
@@ -67,7 +67,6 @@ class CurlingEvent(BaseOlympicEvent):
         max_episode_seconds=20.0,
         control_dt=0.02,
         physics_dt=0.002,
-        n_attempts=3,
         nominal_seed=0,
         eval_seeds=(0, 101, 202, 303, 404),
         bronze_threshold=40.0,
@@ -115,7 +114,7 @@ class CurlingEvent(BaseOlympicEvent):
         drift = float(rng.uniform(-0.0075, 0.0075))
         guard_x = float(rng.uniform(7.8, 9.2))
         guard_side = 1.0 if float(rng.random()) >= 0.5 else -1.0
-        guard_y = guard_side * float(rng.uniform(0.55, 0.85))
+        guard_y = guard_side * float(rng.uniform(0.10, 0.85))
         return (mu, curl, drift, (guard_x, guard_y))
 
     def configure_extra_actions(self) -> tuple[np.ndarray, np.ndarray]:
@@ -370,6 +369,15 @@ class CurlingEvent(BaseOlympicEvent):
         self._lfoot_sid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_SITE, "left_foot")
         self._rfoot_sid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_SITE, "right_foot")
 
+        self._stone_bids = {self._guard_bid, self._stone_bid}
+        foot_ids = {model.site_bodyid[self._lfoot_sid], model.site_bodyid[self._rfoot_sid]}
+        self._sole_geoms = [
+            gid for gid in range(model.ngeom)
+            if model.geom_bodyid[gid] in foot_ids
+            and model.geom_type[gid] == mujoco.mjtGeom.mjGEOM_SPHERE
+            and model.geom_contype[gid]
+        ]
+
         # Snap player curling stone flush on the ice directly at the delivery stick tip
         stone_jnt = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, "stone_freejoint")
         qadr = int(model.jnt_qposadr[stone_jnt])
@@ -404,7 +412,7 @@ class CurlingEvent(BaseOlympicEvent):
         pos = data.xpos[bid]
         if pos[2] > STONE_HALF_H + 0.03:
             return
-        vel = data.cvel[bid, 3:6]
+        vel = body_velocity(self.model, data, bid)[3:]
         v_xy = float(math.hypot(float(vel[0]), float(vel[1])))
         omega_z = float(data.cvel[bid, 2])
         if v_xy > 0.04:
@@ -426,7 +434,7 @@ class CurlingEvent(BaseOlympicEvent):
         was_released = self.grip.released
         is_released = self.grip.update(model, data, self._release_cmd)
         if is_released and not was_released and self._stone_bid >= 0:
-            self.release_speed = float(np.linalg.norm(data.cvel[self._stone_bid, 3:6]))
+            self.release_speed = float(np.linalg.norm(body_velocity(model, data, self._stone_bid)[3:]))
             self.release_spin_z = float(data.cvel[self._stone_bid, 2])
             self.release_pos = data.xpos[self._stone_bid].copy()
 
@@ -444,28 +452,33 @@ class CurlingEvent(BaseOlympicEvent):
 
     def post_substep(self, model: mujoco.MjModel, data: mujoco.MjData) -> None:
         stone_pos = data.xpos[self._stone_bid]
-        stone_vel = data.cvel[self._stone_bid, 3:6]
+        stone_vel = body_velocity(model, data, self._stone_bid)[3:]
 
-        # Pre-release official foul checks: hog line & fall
+        # The athlete must remain behind the line and upright through rest.
+        if float(data.xpos[self._torso_bid, 2]) < FALL_TORSO_Z_M:
+            self.record_foul("FALL_FOUL", "Athlete fell before the stone came to rest")
+        for gid in self._sole_geoms:
+            if data.geom_xpos[gid, 0] + model.geom_size[gid, 0] > HOG_LINE_X:
+                self.record_foul("HOG_LINE_FOUL", "Foot crossed the hog line")
+                break
         if not self.grip.released:
-            if self._torso_bid >= 0 and float(data.xpos[self._torso_bid, 2]) < FALL_TORSO_Z_M:
-                self.record_foul(
-                    "FALL_FOUL",
-                    f"Athlete torso fell below {FALL_TORSO_Z_M:.2f} m before release "
-                    f"(z={data.xpos[self._torso_bid, 2]:.2f} m)",
-                )
-            for name, sid in (("left_foot", self._lfoot_sid), ("right_foot", self._rfoot_sid)):
-                if sid >= 0 and float(data.site_xpos[sid, 0]) > HOG_LINE_X:
-                    self.record_foul(
-                        "HOG_LINE_FOUL",
-                        f"{name} crossed hog line (x={data.site_xpos[sid, 0]:.2f} m > {HOG_LINE_X:.1f} m) before release",
-                    )
             if float(stone_pos[0]) > HOG_LINE_X:
                 self.record_foul(
                     "HOG_LINE_FOUL",
                     f"Stone crossed hog line (x={stone_pos[0]:.2f} m > {HOG_LINE_X:.1f} m) before release",
                 )
             return
+
+        for contact in data.contact:
+            if contact.dist > 0.0:
+                continue
+            b1 = model.geom_bodyid[contact.geom1]
+            b2 = model.geom_bodyid[contact.geom2]
+            if (b1 in self._stone_bids and b2 not in self._stone_bids and b2 != 0) or (
+                b2 in self._stone_bids and b1 not in self._stone_bids and b1 != 0
+            ):
+                self.record_foul("BURNED_STONE_FOUL", "Athlete touched a stone after release")
+                break
 
         # Post-release boundary fouls: back line & side boards
         if float(stone_pos[0]) > BACK_LINE_OUT_X:
@@ -489,7 +502,8 @@ class CurlingEvent(BaseOlympicEvent):
             float(data.time) - self.grip.release_time if self.grip.release_time is not None else 0.0
         )
         v_xy = float(math.hypot(float(stone_vel[0]), float(stone_vel[1])))
-        if glide_elapsed >= MIN_GLIDE_S and v_xy < REST_SPEED_MPS:
+        if (glide_elapsed >= MIN_GLIDE_S and v_xy < REST_SPEED_MPS
+                and abs(stone_vel[2]) < REST_SPEED_MPS and stone_pos[2] < STONE_HALF_H + 0.01):
             self.stone_rest_timer += dt
             if self.stone_rest_timer >= REST_HOLD_S:
                 self.stone_settled = True
@@ -499,10 +513,10 @@ class CurlingEvent(BaseOlympicEvent):
     def get_obs(self, model: mujoco.MjModel, data: mujoco.MjData) -> dict[str, np.ndarray]:
         obs = get_g1_base_obs(model, data)
         obs["stone_pos"] = data.xpos[self._stone_bid].copy()
-        obs["stone_vel"] = data.cvel[self._stone_bid, 3:6].copy()
+        obs["stone_vel"] = body_velocity(model, data, self._stone_bid)[3:]
         obs["stone_angvel"] = data.cvel[self._stone_bid, 0:3].copy()
         obs["guard_pos"] = data.xpos[self._guard_bid].copy()
-        obs["guard_vel"] = data.cvel[self._guard_bid, 3:6].copy()
+        obs["guard_vel"] = body_velocity(model, data, self._guard_bid)[3:]
         obs["released"] = np.array([1.0 if self.grip.released else 0.0], dtype=np.float64)
         obs["target_button"] = np.array([BUTTON_X, BUTTON_Y], dtype=np.float64)
         obs["sheet_lines"] = np.array(
@@ -525,7 +539,7 @@ class CurlingEvent(BaseOlympicEvent):
         if self.data is None or self._stone_bid < 0:
             return []
         spos = self.data.xpos[self._stone_bid]
-        svel = self.data.cvel[self._stone_bid, 3:6]
+        svel = body_velocity(self.model, self.data, self._stone_bid)[3:]
         spd = float(math.hypot(float(svel[0]), float(svel[1])))
         dist = float(math.hypot(float(spos[0]) - BUTTON_X, float(spos[1]) - BUTTON_Y))
         status = "GLIDING" if self.grip.released else "DELIVERY"
@@ -552,8 +566,11 @@ class CurlingEvent(BaseOlympicEvent):
                 f"Stone failed to cross hog line (final x={stone_pos[0]:.2f} m < {HOG_LINE_X:.1f} m)",
             )
 
+        if self.grip.released and not self.stone_settled and not self.has_foul():
+            self.record_foul("UNSETTLED_STONE_FOUL", "Stone did not stop before timeout")
+
         accuracy_pts = max(0.0, 100.0 * (1.0 - dist_to_button / SCORE_MAX_DIST_M))
-        valid = (not self.has_foul()) and self.grip.released
+        valid = (not self.has_foul()) and self.grip.released and self.stone_settled
 
         return AttemptResult(
             event_id=self.META.event_id,
@@ -569,6 +586,7 @@ class CurlingEvent(BaseOlympicEvent):
                 "in_house": bool(dist_to_button <= HOUSE_OUTER_RADIUS + STONE_RADIUS),
                 "on_button": bool(dist_to_button <= BUTTON_RADIUS + STONE_RADIUS),
                 "release_time": self.grip.release_time,
+                "stone_settled": self.stone_settled,
                 "release_speed_mps": round(self.release_speed, 3),
                 "release_spin_rad_s": round(self.release_spin_z, 3),
                 "ice_friction": round(self.ice_friction, 5),

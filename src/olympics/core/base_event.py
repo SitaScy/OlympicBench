@@ -48,7 +48,6 @@ class EventMeta:
     max_episode_seconds: float
     control_dt: float = 0.02  # 50 Hz control rate
     physics_dt: float = 0.002  # 500 Hz physics rate (10 substeps per control step)
-    n_attempts: int = 3
     nominal_seed: int = 0
     eval_seeds: tuple[int, ...] = (0, 101, 202, 303, 404)
     bronze_threshold: float = 0.0
@@ -56,6 +55,11 @@ class EventMeta:
     gold_threshold: float = 0.0
     world_record_anchor: float = 0.0
     description: str = ""
+
+    @property
+    def n_attempts(self) -> int:
+        # A public sealed task contains only its nominal seed.
+        return len(self.eval_seeds)
 
 
 @dataclass
@@ -392,4 +396,7 @@ class BaseOlympicEvent(ABC):
             res.valid = False
             res.raw_score = 0.0 if self.META.higher_is_better else float("inf")
             res.partial_progress = 0.0
+        # mj_step integrates qpos after computing derived poses. Synchronize
+        # the final world-space geometry with the last recorded frame.
+        mujoco.mj_forward(self.model, self.data)
         return res

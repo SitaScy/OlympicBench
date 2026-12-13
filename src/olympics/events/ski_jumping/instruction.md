@@ -20,16 +20,17 @@ Control a full-body 3D **Unitree G1 humanoid (43 DoF, with Dex3 hands)** equippe
 
 ## Physics & Aerodynamics
 - **In-run**: Deep aerodynamic tuck minimizes frontal drag along the `28° -> 10°` in-run track, maximizing takeoff speed (`~10+ m/s`) while milled ice-track grooves resist lateral skidding.
-- **V-Style Flight Aerodynamics (`x > 0`, airborne)**: Real lift & drag forces act on both the jumper's body and each ski individually based on relative airspeed (`v - wind`), angle of attack, thin-airfoil center-of-pressure shift, and V-style ski flare angle (`~30°–40°` outward tip spread maximizes lift-to-drag ratio). Differential ski pitch provides genuine roll-leveling authority in mid-air.
+- **V-Style Flight Aerodynamics (`x > 0`, airborne)**: Real lift & drag forces act on both the jumper's body and each ski individually based on relative airspeed (`v - wind`), angle of attack, thin-airfoil center-of-pressure shift, and V-style ski flare angle (`~30°–40°` outward tip spread maximizes lift-to-drag ratio). Lift follows the banking direction, including when inverted. Each ski uses its physical area of `1.56 × 0.096 m²`.
 - **Landing**: Packed snow (`28°` slope) rewards closing the V back to parallel skis aligned flush with the slope and absorbing impact smoothly through the knees.
 
 ## Official Rules & Fouls
-1. **`INRUN_CRASH_FOUL`**: Torso clearance drops below `0.34 m` above the in-run ramp or any non-ski body part contacts the in-run ramp/table before reaching the takeoff lip (`x = 0.0 m`).
+1. **`INRUN_CRASH_FOUL`**: Torso clearance drops below `0.34 m` above the in-run ramp or any non-ski body part contacts the in-run ramp/table before confirmed flight, including the debounce interval.
 2. **`NO_FLIGHT_FOUL`**: Athlete fails to achieve verified airborne flight past the takeoff table (`x > 0.0 m`).
-3. **`LANDING_CRASH_FOUL`**: Athlete falls, tumbles (`torso` uprightness `< 0.55` after `+0.25 s`), collapses (`torso` clearance `< 0.34 m`), or touches any non-ski body part onto the landing slope during the `0.60 s` post-landing stability window.
+3. **`LANDING_CRASH_FOUL`**: Athlete falls, tumbles (`torso` uprightness `< 0.55` after `+0.25 s`), collapses (`torso` clearance `< 0.34 m`), or touches any non-ski body part onto the landing slope during the `0.60 s` post-landing stability window. The full window must finish before timeout.
 4. **`OUT_OF_BOUNDS_FOUL`**: Lateral drift exceeds `|y| > 2.5 m` off the landing hill.
 
 ## Scoring
 - **Raw metric**: Jump distance (m, higher is better) measured along the `28°` landing hill surface from the takeoff lip (`x = 0.0 m`) to the first ski touchdown.
-- **Thresholds**: Bronze `8.5 m` (400 pts), Silver `14.5 m` (650 pts, P-line), Gold `20.5 m` (850 pts, K-point), World Record anchor `26.5 m` (1000 pts, Hill Size HS).
-- **Evaluation**: Best valid attempt across 5 seeds `(0, 101, 202, 303, 404)` (1 nominal + 4 wind and start-gate perturbed).
+- **Medal thresholds** · Bronze `8.5 m` (400 pts), Silver `14.5 m` (650 pts), Gold `20.5 m` (850 pts), Benchmark anchor `26.5 m` (1000 pts).
+- Scores interpolate linearly between thresholds through Gold. Above Gold, scores follow a logarithmic curve up to 1200 points. Silver corresponds to the P-line, Gold to the K-point and the benchmark anchor to the hill size (HS).
+- **Evaluation**: Best valid attempt across 5 seeds (1 nominal + 4 wind and start-gate perturbed).

@@ -17,13 +17,15 @@ Control a full-body 3D **Unitree G1 humanoid (43 DoF, with Dex3 hands)** to spri
     - `gun_fired` (1,): `0.0` while set at the start line, `1.0` once the starting gun fires.
 
 ## Official Rules & Fouls
-1. **`FALSE_START`**: Moving pelvis or either foot forward by more than `0.08 m` before `gun_fired == 1.0`.
+1. **`FALSE_START`**: Moving pelvis or either foot forward or backward by more than `0.08 m` before `gun_fired == 1.0`.
 2. **`LANE_FOUL`**: Pelvis or grounded foot stepping outside the lane boundary (`|y| > 0.65 m`).
 3. **`HURDLE_BYPASS_FOUL`**: Failing to stay centered in the lane over each hurdle plane (`|pelvis_y| > 0.45 m` or either foot `|y| > 0.54 m` when crossing a hurdle's `x` plane).
-4. **`FALL_DNF`**: Torso height drops below `0.36 m` or the runner fails to cross `x = 22.0 m` within `40.0 s`.
+4. **`FALL_DNF`**: Torso height drops below `0.36 m` or the runner fails to cross `x = 22.0 m` within `40.0 s`. Any non-foot body contact with the track also ends the race.
 
-> Per official Olympic hurdles rules, knocking a hurdle does **not** automatically disqualify the runner, but the weighted L-shaped hurdle physically topples forward, drains momentum, and is tracked in `metrics["hurdles_knocked"]`.
+> This benchmark adds 1.5 seconds for each toppled or displaced hurdle.
 
 ## Scoring
-- **Raw metric**: Official finish time (`s`, `finish_time - gun_time`, **lower is better**, `higher_is_better=False`).
+- **Raw metric** Elapsed time from gun to torso crossing plus knockdown penalties, in seconds.
 - **Evaluation**: Best valid attempt across 5 seeds (1 nominal + 4 perturbed with randomized starting-gun delay and subtle initial-pose jitter).
+- **Medal thresholds** · Bronze `24.0 s` (400 pts), Silver `16.0 s` (650 pts), Gold `11.5 s` (850 pts), Benchmark anchor `3.42 s` (1000 pts).
+- Scores interpolate linearly between thresholds through Gold. Above Gold, scores follow a logarithmic curve up to 1200 points.

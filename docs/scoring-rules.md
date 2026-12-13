@@ -1,33 +1,17 @@
 # Scoring rules
 
-Each attempt produces a raw physical mark (metres, seconds or points) that maps to **Olympics points** through the event's medal anchors:
+Development revision `course-anchors-v2` preserves the bronze (400), silver (650) and gold (850) thresholds. The 1000-point target for metres and seconds uses the project's [course reference](HUMAN_RECORDS.md), including estimated splits. Judged points use simulation-specific targets. The legacy enum `WORLD_RECORD` denotes reaching the simulation target.
 
-| Anchor | Points |
-| :--- | :---: |
-| Zero / no mark | 0 |
-| Bronze threshold | 400 |
-| Silver threshold (Olympic qualifying standard) | 650 |
-| Gold threshold | 850 |
-| World-record anchor | 1000 (extrapolates up to 1200) |
-
-Points interpolate linearly between anchors; timed events use the same anchors with lower times scoring higher. The medal (`PARTICIPANT`, `BRONZE`, `SILVER`, `GOLD`, `WORLD_RECORD`) comes from the best valid mark.
-
-- **Event score**: points of the best valid attempt over the 5 seeds, reported with the 5-seed `mean ± std` and the mean Cost of Transport (`CoT`, mechanical work per unit weight and distance).
-- **Pass (`reward = 1`)**: at least 650 points (Silver), at least 3/5 valid attempts, and no integrity violation.
-- **DNF partial progress**: when no attempt is valid, the seven timed events plus freestyle skiing and air pistol award 0–350 points for progress, below the 400-point Bronze anchor. `NullPolicy` scores `0.0` on every event.
-- **Totals**: a 10-event Athletics Decathlon (the throws, track and jumps) and a 19-event All-Around. The v1 agent leaderboard reports the 13-event v1 All-Around and 0–100% Normalized Elo across all five entrants ([leaderboard.md](leaderboard.md) · [olympicbench.com/leaderboard](https://olympicbench.com/leaderboard/)).
-- **Human comparison**: every mark is compared with the course-equivalent certified human World Record, both raw and stature-normalized for the G1's size ([HUMAN_RECORDS.md](HUMAN_RECORDS.md)).
+- A valid timed finish earns at least 351 points. From the slower of the episode limit and 1.6 times the bronze time, the curve rises linearly from 351 to 400. Field events start at zero. Freestyle skiing also protects completed jumps from being outranked by partial attempts.
+- Medal intervals through gold are linear. Let x be the improvement beyond gold divided by the gold-to-target gap. The score is 850 + 150 × log(1 + kx) / log(1 + k), capped at 1200. We choose k so the marginal points at gold match the silver-to-gold slope whenever the linear slope would drop. Otherwise the interval stays linear (k = 0).
+- Best valid points determine the medal. With no valid attempt, seven timed events and freestyle skiing may award up to 350 points from eligible partial progress. Integrity failures get zero.
+- A pass requires at least 650 points, at least three valid attempts in five seeds and no integrity violations. Points and pass status are separate. The [manifest](../benchmark_manifest.json) records each seed, the mean and population standard deviation of all five scores, and raw statistics for valid attempts only.
+- All-Around sums all 19 best scores. Decathlon sums ten athletics events. The manifest also gives passed-event totals separately. The [archived 13-event leaderboard](leaderboard.md) and its Elo used passed-event points only.
 
 ## Integrity checks
 
-`PhysicsIntegrityGuard` checks every step and invalidates attempts with NaN/Inf actions or state, velocity blow-ups, rigid ground penetration above 65 mm (a warning is logged above 35 mm), or more than 5 control steps over 25 ms of compute. In `sprint_100m`, `hurdles_110m`, `race_walk` and `alpine_skiing`, any non-foot body touching the floor ends the attempt with `FALL_DNF`.
+The verifier measures round-trip action time including IPC. More than five steps over 25 ms invalidate an attempt. Non-finite values, velocity explosions and rigid contact penetration above 65 mm also invalidate attempts. The warning threshold is 35 mm. Only the named compliant landing mat and sand pit are excluded from the contact check.
 
 ## Baseline calibration
 
-Baseline calibration (5 seeds per event, full table in [SCORING.md](SCORING.md)):
-
-| Tier | Medals | 10-Event Decathlon | 19-Event All-Around |
-| :--- | :--- | :---: | :---: |
-| `NullPolicy` | none | 0.0 | 0.0 |
-| `NaivePolicy` | Bronze on 19/19 | 5094.3 | 9616.5 |
-| `ReferencePolicy` | Gold on 19/19 | 8915.6 | 17067.4 |
+Run `python scripts/build_report.py --skip-videos --workers 4` in a source install to regenerate [the three-tier results](SCORING.md), manifest and all 95 reference replays in `artifacts/replays/`. The local run uses standard observations and public unsalted seeds. An event’s reference policy can fail under stricter rules. It is not an automatic pass.

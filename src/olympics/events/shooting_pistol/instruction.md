@@ -1,7 +1,9 @@
 # 10m Air Pistol Shooting (`shooting_pistol`)
 
+> Simulation scoring uses enlarged zones. Scores cannot be compared with ISSF results. Off-board coordinates are masked to zero.
+
 ## Objective
-Control a full-body 3D **Unitree G1 humanoid (43 DoF, with Dex3 hands)** standing behind the firing line (`x = 0.35 m`) in a strict **ISSF one-handed shooting stance** to fire a 5-shot precision series with an Olympic 10m air pistol at a circular ISSF target board `10.0 m` downrange (`x = 10.0 m`), maximizing the 5-shot cumulative decimal score (max `54.5 pts`).
+Control a full-body 3D **Unitree G1 humanoid (43 DoF, with Dex3 hands)** standing behind the firing line (`x = 0.35 m`) in a strict **ISSF one-handed shooting stance** to fire a 5-shot precision series with an Olympic 10m air pistol at a circular simulated target board `10.0 m` downrange (`x = 10.0 m`), maximizing the 5-shot cumulative decimal score (max `54.5 pts`).
 
 ## Observation & Action Space
 - **Action (`dim=44`)**:
@@ -28,6 +30,7 @@ Control a full-body 3D **Unitree G1 humanoid (43 DoF, with Dex3 hands)** standin
 4. **`NO_SHOTS_FOUL`**: At least 1 shot must be fired before the `10.0 s` episode limit.
 
 ## Scoring
-- **Raw metric**: Sum of up to 5 ISSF decimal ring scores (`pts`, max `54.5 pts`), where each shot scores from `10.9` at dead center down to `1.0` at the outer 1-ring (`10 × 25 mm = 0.25 m` radius) and `0.0` outside.
-- **Thresholds**: Bronze `22.0 pts` (400), Silver `36.0 pts` (650), Gold `46.0 pts` (850), World Record anchor `53.8 pts` (1000).
-- **Evaluation**: Best valid attempt across 5 seeds `(0, 101, 202, 303, 404)` (1 nominal + 4 perturbed).
+- **Raw metric**: Sum of up to 5 simulated decimal ring scores (`pts`, max `54.5 pts`), where each shot scores from `10.9` at dead center down to `1.0` at the outer 1-ring (`10 × 25 mm = 0.25 m` radius) and `0.0` outside.
+- **Medal thresholds** · Bronze `22.0 pts` (400 pts), Silver `36.0 pts` (650 pts), Gold `46.0 pts` (850 pts), Benchmark anchor `53.8 pts` (1000 pts).
+- Scores interpolate linearly between thresholds through Gold. Above Gold, scores follow a logarithmic curve up to 1200 points.
+- **Evaluation**: Best valid attempt across 5 seeds (1 nominal + 4 perturbed).

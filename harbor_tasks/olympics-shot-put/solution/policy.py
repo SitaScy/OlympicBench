@@ -44,11 +44,12 @@ class ReferencePolicy(AthletePolicy):
                 "right_knee_joint": knee_c,
                 "left_ankle_pitch_joint": -0.5 * knee_c,
                 "right_ankle_pitch_joint": -0.5 * knee_c,
-                "waist_yaw_joint": -0.465 + yaw_comp,
-                "waist_pitch_joint": 0.363,
+                "waist_yaw_joint": -0.36 + yaw_comp,
+                "waist_pitch_joint": 0.30,
                 "right_shoulder_pitch_joint": 1.359,
-                "right_shoulder_roll_joint": 0.775,
-                "right_elbow_joint": 0.045,
+                "right_shoulder_roll_joint": -0.46,
+                "right_shoulder_yaw_joint": -0.15,
+                "right_elbow_joint": 0.91,
                 "left_shoulder_pitch_joint": -0.40,
             },
         )
@@ -56,17 +57,18 @@ class ReferencePolicy(AthletePolicy):
         drive = self.helper.set_joints(
             base,
             {
-                "waist_yaw_joint": -0.916 + yaw_comp,
-                "waist_pitch_joint": -0.52,
+                "waist_yaw_joint": 1.12 + yaw_comp,
+                "waist_pitch_joint": -0.142,
                 "right_shoulder_pitch_joint": -1.797,
-                "right_shoulder_roll_joint": -0.30,
-                "right_elbow_joint": -1.04,
+                "right_shoulder_roll_joint": -0.71,
+                "right_shoulder_yaw_joint": 0.33,
+                "right_elbow_joint": -0.774,
                 "right_wrist_pitch_joint": -0.80,
                 "left_shoulder_pitch_joint": 1.20,
             },
         )
 
-        t_rel = 0.62
+        t_rel = 0.60
         if t < 0.45:
             act = self.helper.blend(base, coil, t / 0.45)
             act[self.release_idx] = 0.0

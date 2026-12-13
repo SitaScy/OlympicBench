@@ -9,22 +9,24 @@ import numpy as np
 
 from olympics.core.base_event import AttemptResult, BaseOlympicEvent, EventMeta
 from olympics.core.physics_hooks import (
-    HydrodynamicsHook,
     ProjectileAeroHook,
     WindField,
     add_weld_equality,
+    body_velocity,
     set_joint_damping,
 )
 from olympics.core.robot_loader import (
     G1_NU,
     add_lookat_camera,
     add_standard_stadium_lighting,
+    g1_joint_indices,
     get_g1_base_obs,
     get_g1_stand_ctrl,
     load_g1_spec,
     reset_g1_pose,
     yaw_to_quat,
 )
+from olympics.core.swim import SwimHydrodynamics
 from olympics.events.triathlon.kinematics import (
     BB_X_M,
     BB_Z_M,
@@ -117,8 +119,10 @@ def _add_tube(
     g.size = [radius, 0.0, 0.0]
     g.rgba = rgba
     g.mass = mass
+    # Structural tubes accept robot contacts (bit 1). Wheels, clips and
+    # handlebars remain separate collision or constraint models.
     g.contype = 0
-    g.conaffinity = 0
+    g.conaffinity = int(body.name == "bike_frame")
     return g
 
 
@@ -176,13 +180,12 @@ class TriathlonEvent(BaseOlympicEvent):
         max_episode_seconds=65.0,
         control_dt=0.02,
         physics_dt=0.002,
-        n_attempts=3,
         nominal_seed=0,
         eval_seeds=(0, 101, 202, 303, 404),
         bronze_threshold=35.0,
         silver_threshold=26.0,
         gold_threshold=20.0,
-        world_record_anchor=15.0,
+        world_record_anchor=13.6,
         description=(
             "Full-body 3D Unitree G1 (43 DoF) Olympic Triathlon Sprint combining "
             "Leg 1 Swim (12m pool with hydrodynamics), T1 transition onto an articulated "
@@ -197,16 +200,7 @@ class TriathlonEvent(BaseOlympicEvent):
         self.current_vec: np.ndarray = np.zeros(3, dtype=np.float64)
         self.track_friction: float = NOMINAL_FRICTION
 
-        self.hydro = HydrodynamicsHook(
-            water_z=WATER_Z_M,
-            water_x_range=(-0.5, 12.2),
-            water_y_range=(-2.5, 2.5),
-            water_density=10.0,
-            buoyancy_ratio=1.04,
-            linear_damping=0.06,
-            angular_damping=0.80,
-            current_vec=(0.0, 0.0, 0.0),
-        )
+        self.hydro: SwimHydrodynamics
         self.aero_bike = ProjectileAeroHook(
             body_name="bike_frame",
             body_axis_local=(1.0, 0.0, 0.0),
@@ -261,12 +255,6 @@ class TriathlonEvent(BaseOlympicEvent):
         self._g1_body_ids: np.ndarray = np.zeros(0, dtype=np.int32)
         self._torso_id: int = -1
         self._pelvis_id: int = -1
-        self._lelbow_id: int = -1
-        self._relbow_id: int = -1
-        self._lwrist_id: int = -1
-        self._rwrist_id: int = -1
-        self._lankle_id: int = -1
-        self._rankle_id: int = -1
         self._lpalm_sid: int = -1
         self._rpalm_sid: int = -1
         self._head_sid: int = -1
@@ -664,6 +652,8 @@ class TriathlonEvent(BaseOlympicEvent):
         # Articulated 3D G1-scaled Olympic Triathlon Bicycle (parked at T1 initially)
         frame = spec.worldbody.add_body()
         frame.name = "bike_frame"
+        # The saddle weld already constrains this pair at the seat post.
+        spec.add_exclude(bodyname1="pelvis", bodyname2="bike_frame")
         frame.pos = [BIKE_START_X_M, 0.0, 0.0]
         fj = frame.add_freejoint()
         fj.name = "bike_freejoint"
@@ -999,12 +989,6 @@ class TriathlonEvent(BaseOlympicEvent):
         # Cache MuJoCo IDs
         self._torso_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "torso_link")
         self._pelvis_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "pelvis")
-        self._lelbow_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "left_elbow_link")
-        self._relbow_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "right_elbow_link")
-        self._lwrist_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "left_wrist_yaw_link")
-        self._rwrist_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "right_wrist_yaw_link")
-        self._lankle_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "left_ankle_roll_link")
-        self._rankle_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "right_ankle_roll_link")
         self._lpalm_sid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_SITE, "left_palm")
         self._rpalm_sid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_SITE, "right_palm")
         self._head_sid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_SITE, "head_top")
@@ -1067,22 +1051,11 @@ class TriathlonEvent(BaseOlympicEvent):
             self._run_init_yaw = float(rng.uniform(-0.03, 0.03))
             self._run_joint_noise = 0.006
 
-        self.hydro = HydrodynamicsHook(
-            water_z=WATER_Z_M,
-            water_x_range=(-0.5, 12.2),
-            water_y_range=(-2.5, 2.5),
-            water_density=10.0,
-            buoyancy_ratio=1.04,
-            linear_damping=0.06,
-            angular_damping=0.80,
-            current_vec=(
-                float(self.current_vec[0]),
-                float(self.current_vec[1]),
-                float(self.current_vec[2]),
-            ),
+        self.hydro = SwimHydrodynamics(
+            model, WATER_Z_M, (SWIM_START_WALL_X_M, SWIM_END_X_M + 0.2), (-2.5, 2.5), self.current_vec
         )
 
-        # Initialize G1 prone in water at x = 0.8 m, z = 1.35 m
+        # Initialize G1 prone in water at the start line, z = 1.35 m
         reset_g1_pose(model, data, xy=(SWIM_START_X_M, swim_dy), z=SWIM_START_Z_M, yaw=0.0)
         data.qpos[3:7] = prone_quat_with_yaw(swim_dyaw)
 
@@ -1102,7 +1075,7 @@ class TriathlonEvent(BaseOlympicEvent):
         high = model.actuator_ctrlrange[:G1_NU, 1]
         q_init = np.clip(q_init, low, high)
 
-        data.qpos[7 : 7 + G1_NU] = q_init
+        data.qpos[g1_joint_indices(model)[0]] = q_init
         data.ctrl[:G1_NU] = q_init
 
         # Park the articulated 3D bicycle upright on the T1 rack at x = 13.0 m
@@ -1124,6 +1097,8 @@ class TriathlonEvent(BaseOlympicEvent):
 
         # Reset telemetry
         mujoco.mj_forward(model, data)
+        data.qpos[0] -= self._swim_reach_x(data)
+        mujoco.mj_forward(model, data)
         self._start_reach_x = self._swim_reach_x(data)
         self.stage = STAGE_SWIM
         self.t1_time = None
@@ -1143,12 +1118,6 @@ class TriathlonEvent(BaseOlympicEvent):
 
         self._prev_x = SWIM_START_X_M
         self._prev_t = 0.0
-
-    def _submersion(self, pos_z: float) -> float:
-        depth = WATER_Z_M - pos_z
-        if depth <= -0.06:
-            return 0.0
-        return float(np.clip((depth + 0.06) / 0.12, 0.0, 1.0))
 
     def _swim_reach_x(self, data: mujoco.MjData) -> float:
         xs = [float(data.xpos[self._torso_id][0])]
@@ -1225,7 +1194,7 @@ class TriathlonEvent(BaseOlympicEvent):
         ):
             q[n2i[jname]] = jval
         q = np.clip(q, model.actuator_ctrlrange[:G1_NU, 0], model.actuator_ctrlrange[:G1_NU, 1])
-        data.qpos[7 : 7 + G1_NU] = q
+        data.qpos[g1_joint_indices(model)[0]] = q
         data.qvel[:] = 0.0
         data.ctrl[:G1_NU] = q
 
@@ -1264,10 +1233,10 @@ class TriathlonEvent(BaseOlympicEvent):
         data.qpos[3:7] = yaw_to_quat(self._run_init_yaw)
         q_stand = get_g1_stand_ctrl(model)
         if self._run_joint_noise > 0.0:
-            rng = np.random.default_rng(self.seed + 5407)
+            rng = np.random.default_rng(self._effective_seed + 5407)
             q_stand = q_stand + rng.normal(0.0, self._run_joint_noise, size=G1_NU)
         q_stand = np.clip(q_stand, model.actuator_ctrlrange[:G1_NU, 0], model.actuator_ctrlrange[:G1_NU, 1])
-        data.qpos[7 : 7 + G1_NU] = q_stand
+        data.qpos[g1_joint_indices(model)[0]] = q_stand
         data.qvel[:] = 0.0
         data.ctrl[:G1_NU] = q_stand
 
@@ -1276,66 +1245,6 @@ class TriathlonEvent(BaseOlympicEvent):
         self._prev_t = float(data.time)
         mujoco.mj_forward(model, data)
 
-    def _apply_swim_hydrodynamics(self, model: mujoco.MjModel, data: mujoco.MjData) -> None:
-        self.hydro.apply(model, data)
-
-        # Blade-element paddle drag, oscillating-fin kick thrust & hydrostatic righting
-        r_torso = data.xmat[self._torso_id].reshape(3, 3)
-        heading = r_torso[:, 2].copy()
-        chest = r_torso[:, 0].copy()
-        subm_torso = self._submersion(float(data.xipos[self._torso_id][2]))
-
-        if subm_torso > 0.0:
-            down = np.array([0.0, 0.0, -1.0], dtype=np.float64)
-            desired_chest = down - float(np.dot(down, heading)) * heading
-            dn = float(np.linalg.norm(desired_chest))
-            if dn > 0.2:
-                desired_chest /= dn
-                data.xfrc_applied[self._torso_id, 3:6] += (
-                    8.0 * subm_torso * np.cross(chest, desired_chest)
-                )
-            h_horiz = np.array([heading[0], heading[1], 0.0], dtype=np.float64)
-            hh = float(np.linalg.norm(h_horiz))
-            if hh > 0.45:
-                h_horiz /= hh
-                data.xfrc_applied[self._torso_id, 3:6] += (
-                    1.5 * subm_torso * np.cross(heading, h_horiz)
-                )
-            for bid, k_ang in ((self._torso_id, 4.5), (self._pelvis_id, 3.0)):
-                subm = self._submersion(float(data.xipos[bid][2]))
-                data.xfrc_applied[bid, 3:6] += -k_ang * subm * data.cvel[bid, 0:3]
-
-        for sample_bid, apply_bid in (
-            (self._lwrist_id, self._lelbow_id),
-            (self._rwrist_id, self._relbow_id),
-        ):
-            subm = self._submersion(float(data.xipos[sample_bid][2]))
-            if subm <= 0.0:
-                continue
-            v_rel = data.cvel[sample_bid, 3:6] - self.current_vec
-            spd = float(np.linalg.norm(v_rel))
-            if spd > 1e-4:
-                f_pad = -75.0 * subm * spd * v_rel
-                fn = float(np.linalg.norm(f_pad))
-                if fn > 120.0:
-                    f_pad = f_pad * (120.0 / fn)
-                data.xfrc_applied[apply_bid, 0:3] += f_pad
-
-        v_pel = data.cvel[self._pelvis_id, 3:6]
-        w_pel = data.cvel[self._pelvis_id, 0:3]
-        p_pel = data.xipos[self._pelvis_id]
-        for sample_bid in (self._lankle_id, self._rankle_id):
-            pos = data.xipos[sample_bid]
-            subm = self._submersion(float(pos[2]))
-            if subm <= 0.0:
-                continue
-            v_rigid = v_pel + np.cross(w_pel, pos - p_pel)
-            v_kick = data.cvel[sample_bid, 3:6] - v_rigid
-            v_perp = v_kick - float(np.dot(v_kick, heading)) * heading
-            v_perp_sq = float(np.dot(v_perp, v_perp))
-            thrust = min(110.0, 115.0 * subm * v_perp_sq)
-            data.xfrc_applied[self._pelvis_id, 0:3] += thrust * heading
-
     def pre_substep(
         self,
         model: mujoco.MjModel,
@@ -1343,7 +1252,7 @@ class TriathlonEvent(BaseOlympicEvent):
         action: np.ndarray,
     ) -> None:
         if self.stage == STAGE_SWIM:
-            self._apply_swim_hydrodynamics(model, data)
+            self.hydro.apply(model, data)
         elif self.stage == STAGE_BIKE:
             self.aero_bike.apply(model, data, active=True)
             self.aero_torso.apply(model, data, active=True)
@@ -1392,8 +1301,7 @@ class TriathlonEvent(BaseOlympicEvent):
             roll, _pitch, _yaw = _extract_bike_rpy(mat)
             torso_z = float(data.xpos[self._torso_id][2])
 
-            vx = float(data.cvel[self._frame_bid, 3])
-            vy = float(data.cvel[self._frame_bid, 4])
+            vx, vy = body_velocity(model, data, self._frame_bid, origin=True)[3:5]
             speed = math.hypot(vx, vy)
             self.max_bike_speed_mps = max(self.max_bike_speed_mps, speed)
             self.max_bike_roll_deg = max(self.max_bike_roll_deg, abs(math.degrees(roll)))
@@ -1474,7 +1382,7 @@ class TriathlonEvent(BaseOlympicEvent):
         bike_pos = data.xpos[self._frame_bid].copy()
         bike_mat = data.xmat[self._frame_bid].reshape(3, 3)
         roll, pitch, yaw = _extract_bike_rpy(bike_mat)
-        bike_linvel = data.cvel[self._frame_bid, 3:6].copy()
+        bike_linvel = body_velocity(model, data, self._frame_bid, origin=True)[3:6]
         bike_angvel = data.cvel[self._frame_bid, 0:3].copy()
         bike_speed = math.hypot(float(bike_linvel[0]), float(bike_linvel[1]))
         cy, sy = math.cos(yaw), math.sin(yaw)
@@ -1532,6 +1440,8 @@ class TriathlonEvent(BaseOlympicEvent):
         obs["crank_vel"] = np.array([crank_qd], dtype=np.float64)
         obs["steer_angle"] = np.array([steer_q], dtype=np.float64)
         obs["steer_vel"] = np.array([steer_qd], dtype=np.float64)
+        for key, jid in (("front_wheel_vel", self._fwheel_jnt), ("rear_wheel_vel", self._rwheel_jnt)):
+            obs[key] = np.array([data.qvel[model.jnt_dofadr[jid]]], dtype=np.float64)
         return obs
 
     def is_terminated(self, model: mujoco.MjModel, data: mujoco.MjData) -> bool:
@@ -1580,11 +1490,17 @@ class TriathlonEvent(BaseOlympicEvent):
             if self.stage == STAGE_SWIM
             else 0.0
         )
-        prog_dist = float(self.max_x_m - start_rx) - passive_drift
+        # Neither automatic transition contributes distance to partial credit.
+        transitions = 0.0
+        if self.stage >= STAGE_BIKE:
+            transitions += BIKE_START_X_M - SWIM_END_X_M
+        if self.stage == STAGE_RUN:
+            transitions += RUN_START_X_M - BIKE_END_X_M
+        prog_dist = float(self.max_x_m - start_rx) - passive_drift - transitions
         if valid:
             partial_progress = 1.0
         elif not has_dq_foul and prog_dist >= 0.8:
-            partial_progress = min(0.99, prog_dist / max(FINISH_X_M - start_rx, 1e-6))
+            partial_progress = min(0.99, prog_dist / TOTAL_COURSE_DIST_M)
         else:
             partial_progress = 0.0
 

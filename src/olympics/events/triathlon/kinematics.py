@@ -21,8 +21,8 @@ STAGE_RUN = 2
 CORRIDOR_HALF_WIDTH_M = 2.0  # Official course corridor |y| <= 2.0 m
 
 # Leg 1: Swim (x in [0.0, 12.0 m])
-SWIM_START_WALL_X_M = -0.30
-SWIM_START_X_M = 0.80
+SWIM_START_WALL_X_M = -2.0
+SWIM_START_X_M = 0.0
 SWIM_START_Z_M = 1.35
 WATER_Z_M = 1.40
 SWIM_END_X_M = 12.0  # T1 swim-exit ramp trigger
@@ -40,10 +40,10 @@ RUN_START_X_M = 44.0
 FINISH_X_M = 56.0
 RUN_FALL_TORSO_Z_M = 0.36
 
-SWIM_DIST_M = SWIM_END_X_M - SWIM_START_X_M  # 11.2 m
+SWIM_DIST_M = SWIM_END_X_M - SWIM_START_X_M  # 12.0 m
 BIKE_DIST_M = BIKE_END_X_M - BIKE_START_X_M  # 30.0 m
 RUN_DIST_M = FINISH_X_M - RUN_START_X_M  # 12.0 m
-TOTAL_COURSE_DIST_M = SWIM_DIST_M + BIKE_DIST_M + RUN_DIST_M  # 53.2 m
+TOTAL_COURSE_DIST_M = SWIM_DIST_M + BIKE_DIST_M + RUN_DIST_M  # 54.0 m
 
 # ---------------------------------------------------------------------------
 # G1-Scaled Articulated 3D Bicycle Geometry (in bike_frame local coordinates)

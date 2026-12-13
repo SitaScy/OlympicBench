@@ -215,7 +215,7 @@ def _hurdles_110m(ctx: AnnotationContext) -> None:
             ctx.mark(kin.times[k], "hurdle_knock", pos=traj[k], label=f"H{i + 1}")
     if ev.finished and ev.race_time is not None and ev.finish_sim_time is not None:
         y = kin.body_at("torso_link", ev.finish_sim_time)[1]  # from frames
-        _finish(ctx, ev.finish_sim_time, round(float(ev.race_time), 4), [mod.FINISH_X, y, 0.0])
+        _finish(ctx, ev.finish_sim_time, round(float(ev.race_time) + ctx.result.metrics["knock_penalty_s"], 4), [mod.FINISH_X, y, 0.0])
     ctx.physics.update(
         start_x=0.0,
         finish_x=mod.FINISH_X,
@@ -422,7 +422,7 @@ def _javelin_throw(ctx: AnnotationContext) -> None:
     _release(ctx, "javelin")
     if ev.impact_pos is not None and ev.impact_time is not None:
         x, y = float(ev.impact_pos[0]), float(ev.impact_pos[1])
-        value = round(max(0.0, x), 4)
+        value = round(max(0.0, mod._distance_from_arc(ev.impact_pos)), 4)
         ctx.mark(
             ev.impact_time, "landing_mark", pos=[x, y, 0.0], value=value, label=f"{value:.2f} m"
         )

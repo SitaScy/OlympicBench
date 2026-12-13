@@ -2,3 +2,6 @@ services:
   main:
     build: .
     working_dir: /app
+    network_mode: none
+    security_opt:
+      - no-new-privileges:true

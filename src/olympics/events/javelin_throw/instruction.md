@@ -16,12 +16,13 @@ Control a full-body 3D **Unitree G1 humanoid (43 DoF, with Dex3 hands)** on a `6
 - **Aerodynamics**: After release, the javelin experiences deterministic 3D wind (`WindField`) and angle-of-attack aerodynamics (`ProjectileAeroHook`) including lift (`cl_alpha`), angle-of-attack drag (`cd0`, `cd_alpha2`), and weathercock pitching stability (`cm_alpha`) around its forward-shifted center of mass.
 
 ## Official Rules & Fouls
-1. **`FOUL_LINE`**: No foot or fallen body part may touch the ground beyond `x > 0.02 m` before release or during the `0.60 s` post-release stability window.
+1. **`FOUL_LINE`** All ground contacts must stay within the runway, bounded by y = ±0.90 m, x = −6 m and the 8 m front arc (2 cm arc tolerance). Checks continue through impact and for at least 0.60 s after release.
 2. **`SECTOR_FOUL`**: First ground impact must lie beyond `x > 0.0 m` and within `±14.48°` of the `+X` axis.
 3. **`FLAT_LANDING_FOUL`**: The metal tip (`javelin_tip`) must strike the ground first with a strictly nose-down pitch angle (`pitch < -2°`, `tip_z < tail_z - 0.04 m`).
 4. **`NO_RELEASE` / `NO_IMPACT`**: The javelin must be released and hit the ground before the `7.0 s` episode limit.
 
 ## Scoring
-- **Raw metric**: Horizontal distance (`m`, higher is better) from the throwing arc (`x = 0.0 m`) to the javelin tip's first ground impact.
-- **Medal thresholds**: Bronze `1.6 m`, Silver `3.2 m`, Gold `4.6 m`, World Record anchor `25.0 m`.
+- **Raw metric** Radial distance from the arc to first tip impact, `hypot(x + 8, y) − 8` m.
+- **Medal thresholds** · Bronze `1.6 m` (400 pts), Silver `3.2 m` (650 pts), Gold `4.6 m` (850 pts), Benchmark anchor `98.48 m` (1000 pts).
+- Scores interpolate linearly between thresholds through Gold. Above Gold, scores follow a logarithmic curve up to 1200 points.
 - **Evaluation**: Best valid attempt across 5 seeds (1 nominal + 4 perturbed with wind and initial-pose jitter).

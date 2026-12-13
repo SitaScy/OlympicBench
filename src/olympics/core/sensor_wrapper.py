@@ -28,7 +28,7 @@ from typing import Any
 import mujoco
 import numpy as np
 
-from olympics.core.robot_loader import G1_NU
+from olympics.core.robot_loader import g1_joint_indices
 
 # Strictly vetted non-privileged auxiliary signals an athlete/robot can legally sense
 # via audio cues, tactile/force switches, electronic scoreboards, or mechanical encoders.
@@ -61,7 +61,6 @@ LEGAL_TACTILE_CONTACT_KEYS: frozenset[str] = frozenset(
         "landed",
         "left_contact",
         "right_contact",
-        "bike_state",
     }
 )
 
@@ -124,6 +123,9 @@ FORBIDDEN_PRIVILEGED_KEYS: frozenset[str] = frozenset(
         "hammer_head_pos",
         "stone_pos",
         "bike_pos",
+        "bike_state",
+        "bike_rpy",
+        "bike_linvel",
         "wind",
         "wind_vec",
         "pool_current",
@@ -355,6 +357,7 @@ class RealSensorWrapper:
         if self._torso_bid < 0:
             self._torso_bid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "pelvis")
 
+        self._qpos_idx, self._qvel_idx = g1_joint_indices(model)
         self._left_foot_bids = set()
         self._right_foot_bids = set()
         self._robot_bids = set()
@@ -418,6 +421,7 @@ class RealSensorWrapper:
         v_delay = self.config.effective_camera_delay_steps
 
         proprio_0 = self._build_proprio_packet(model, data, raw_obs, update_bias_rw=False)
+        self._last_stage = np.copy(raw_obs["stage"]) if "stage" in raw_obs else None
         self._proprio_buf = deque([proprio_0] * (p_delay + 1), maxlen=p_delay + 1)
 
         if self.config.enable_camera:
@@ -440,16 +444,29 @@ class RealSensorWrapper:
             return raw_obs
 
         proprio = self._build_proprio_packet(model, data, raw_obs, update_bias_rw=True)
-        self._proprio_buf.append(proprio)
+        # A triathlon hand-off resets pose and velocity. Start new causal queues
+        # just as on reset, retaining the same IMU biases and noise generator.
+        new_stage = "stage" in raw_obs and not np.array_equal(raw_obs["stage"], self._last_stage)
+        if new_stage:
+            self._last_stage = raw_obs["stage"].copy()
+            self._proprio_buf.extend([proprio] * self._proprio_buf.maxlen)
+            self._last_rgb = self._last_depth = None
+        else:
+            self._proprio_buf.append(proprio)
 
         if self.config.enable_camera:
             vision = self._build_vision_packet(data, step_idx=step_idx)
-            self._vision_buf.append(vision)
+            if new_stage:
+                self._vision_buf.extend([vision] * self._vision_buf.maxlen)
+            else:
+                self._vision_buf.append(vision)
 
         return self._emit_delayed_obs()
 
     def _emit_delayed_obs(self) -> dict[str, np.ndarray]:
         out = _copy_obs_dict(self._proprio_buf[0])
+        # The controller clock is local. Only sensor samples incur transport delay.
+        out["time"] = self._proprio_buf[-1]["time"].copy()
         if self.config.enable_camera and len(self._vision_buf) > 0:
             for k, v in self._vision_buf[0].items():
                 out[k] = v.copy()
@@ -500,8 +517,8 @@ class RealSensorWrapper:
             self._imu_bias = self._imu_bias + self._rng.normal(0.0, cfg.imu_bias_rw_std, size=12)
 
         # 2. Joint encoders (strictly body-local proprioception)
-        q_pos = data.qpos[7 : 7 + G1_NU].astype(np.float64, copy=True)
-        q_vel = data.qvel[6 : 6 + G1_NU].astype(np.float64, copy=True)
+        q_pos = data.qpos[self._qpos_idx].astype(np.float64, copy=True)
+        q_vel = data.qvel[self._qvel_idx].astype(np.float64, copy=True)
         if cfg.joint_pos_noise_std > 0.0:
             q_pos = q_pos + self._rng.normal(0.0, cfg.joint_pos_noise_std, size=q_pos.shape)
         if cfg.joint_vel_noise_std > 0.0:

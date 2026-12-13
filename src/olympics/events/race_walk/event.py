@@ -7,6 +7,7 @@ import math
 import mujoco
 import numpy as np
 
+from olympics.core.athletics import ground_contacts
 from olympics.core.base_event import AttemptResult, BaseOlympicEvent, EventMeta
 from olympics.core.physics_hooks import detect_non_foot_floor_contact
 from olympics.core.robot_loader import (
@@ -23,10 +24,8 @@ LANE_HALF_WIDTH = 0.5 * LANE_WIDTH  # 0.70 m
 LANE_FOUL_Y = 0.72
 FINISH_X = 20.0
 
-CONTACT_Z_THRESH = 0.06  # Foot site z <= 0.06 m counts as ground contact
 FLIGHT_STRIKE_DURATION = 0.08  # Continuous loss of contact >= 0.08 s -> red card
-KNEE_STRAIGHT_LIMIT = 0.35  # Ideal straight leading support knee angle (rad)
-KNEE_BENT_THRESH = 0.65  # Sustained excessive knee bend > 0.65 rad -> red card
+KNEE_STRAIGHT_LIMIT = 0.35  # Leading support knee angle (rad)
 KNEE_BENT_STRIKE_DURATION = 0.12  # Continuous bent-knee mid-stance >= 0.12 s -> red card
 MID_STANCE_X_MARGIN = 0.15  # Planted foot ahead of (pelvis_x - 0.15 m) is leading/mid-stance
 MAX_RED_CARDS = 3
@@ -46,14 +45,13 @@ class RaceWalkEvent(BaseOlympicEvent):
         max_episode_seconds=40.0,
         control_dt=0.02,
         physics_dt=0.002,
-        n_attempts=3,
         nominal_seed=0,
         eval_seeds=(0, 101, 202, 303, 404),
         # Calibrated to verified Unitree G1 straight-knee continuous-contact race walking
         bronze_threshold=26.0,
         silver_threshold=21.0,
         gold_threshold=18.0,
-        world_record_anchor=14.5,
+        world_record_anchor=4.57,
         description=(
             "Full-body 3D Unitree G1 (43 DoF) 20 m Olympic Race Walk inside a 1.40 m track lane "
             "with World Athletics red-card judging for continuous ground contact and straight-knee "
@@ -248,6 +246,7 @@ class RaceWalkEvent(BaseOlympicEvent):
         self.loss_of_contact_cards = 0
         self.bent_knee_cards = 0
         self._flight_timer = 0.0
+        self._support = set()
         self._max_flight_s = 0.0
         self._bent_knee_timers = {"left": 0.0, "right": 0.0}
         self._max_planted_knee_rad = 0.0
@@ -306,24 +305,23 @@ class RaceWalkEvent(BaseOlympicEvent):
                     f"Non-foot body '{bad_body}' contacted track surface",
                 )
 
-        # Rule 3: Lane boundary foul (stepping outside |y| > 0.72 m)
-        for side_name, fpos in (("left_foot", lfoot_pos), ("right_foot", rfoot_pos)):
-            if float(fpos[2]) <= 0.08 and abs(float(fpos[1])) > LANE_FOUL_Y:
-                self.record_foul(
-                    "LANE_FOUL",
-                    f"{side_name} stepped outside lane at y={float(fpos[1]):.2f} m (|y| > {LANE_FOUL_Y:.2f} m)",
-                )
+        # Use actual sole contact patches for both the referee and policy observations.
+        self._support = set()
+        for body, _, pos in ground_contacts(model, data):
+            if body.endswith("_ankle_roll_link"):
+                self._support.add(body.split("_", 1)[0])
+                if abs(pos[1]) > LANE_FOUL_Y:
+                    self.record_foul("LANE_FOUL", f"{body} touched outside the lane at y={pos[1]:.3f}")
 
-        # Rule 1: Loss of contact red-card judge (both feet airborne > 0.06 m continuously >= 0.08 s)
-        left_airborne = float(lfoot_pos[2]) > CONTACT_Z_THRESH
-        right_airborne = float(rfoot_pos[2]) > CONTACT_Z_THRESH
-        if left_airborne and right_airborne:
+        if data.time < self.gun_time:
+            return
+        # A continuous violation earns a single card when it crosses the duration limit.
+        if not self._support:
             self._flight_timer += dt
             self._max_flight_s = max(self._max_flight_s, self._flight_timer)
-            if self._flight_timer >= FLIGHT_STRIKE_DURATION:
+            if self._flight_timer - dt < FLIGHT_STRIKE_DURATION <= self._flight_timer:
                 self.loss_of_contact_cards += 1
                 self.red_cards += 1
-                self._flight_timer = 0.0
                 if self.red_cards >= MAX_RED_CARDS:
                     self.record_foul(
                         "LOSS_OF_CONTACT_DQ",
@@ -341,17 +339,17 @@ class RaceWalkEvent(BaseOlympicEvent):
             ("left", lfoot_pos, self._lknee_qadr),
             ("right", rfoot_pos, self._rknee_qadr),
         ):
-            is_planted = float(fpos[2]) <= CONTACT_Z_THRESH
+            is_planted = side in self._support
             in_mid_stance = is_planted and (float(fpos[0]) >= pelvis_x - MID_STANCE_X_MARGIN)
             if in_mid_stance:
                 knee_ang = float(data.qpos[knee_qadr])
                 self._max_planted_knee_rad = max(self._max_planted_knee_rad, knee_ang)
-                if knee_ang > KNEE_BENT_THRESH:
+                if knee_ang > KNEE_STRAIGHT_LIMIT:
                     self._bent_knee_timers[side] += dt
-                    if self._bent_knee_timers[side] >= KNEE_BENT_STRIKE_DURATION:
+                    duration = self._bent_knee_timers[side]
+                    if duration - dt < KNEE_BENT_STRIKE_DURATION <= duration:
                         self.bent_knee_cards += 1
                         self.red_cards += 1
-                        self._bent_knee_timers[side] = 0.0
                         if self.red_cards >= MAX_RED_CARDS:
                             self.record_foul(
                                 "BENT_KNEE_DQ",
@@ -373,12 +371,9 @@ class RaceWalkEvent(BaseOlympicEvent):
     def get_obs(self, model: mujoco.MjModel, data: mujoco.MjData) -> dict[str, np.ndarray]:
         obs = get_g1_base_obs(model, data)
         torso_x = float(data.xpos[self._torso_id][0])
-        lfoot_z = float(data.site_xpos[self._lfoot_id][2])
-        rfoot_z = float(data.site_xpos[self._rfoot_id][2])
-
         obs["finish_dist"] = np.array([max(0.0, FINISH_X - torso_x)], dtype=np.float64)
-        obs["left_contact"] = np.array([1.0 if lfoot_z <= CONTACT_Z_THRESH else 0.0], dtype=np.float64)
-        obs["right_contact"] = np.array([1.0 if rfoot_z <= CONTACT_Z_THRESH else 0.0], dtype=np.float64)
+        obs["left_contact"] = np.array([1.0 if "left" in self._support else 0.0], dtype=np.float64)
+        obs["right_contact"] = np.array([1.0 if "right" in self._support else 0.0], dtype=np.float64)
         obs["red_cards"] = np.array([float(self.red_cards)], dtype=np.float64)
         obs["gun_fired"] = np.array([1.0 if data.time >= self.gun_time else 0.0], dtype=np.float64)
         return obs

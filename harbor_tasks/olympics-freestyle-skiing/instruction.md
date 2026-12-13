@@ -26,15 +26,19 @@ Control a full-body 3D **Unitree G1 humanoid (43 DoF, with Dex3 hands)** mounted
 2. **`LANDING_CRASH_FOUL`**: Any non-ski body part contacts snow during landing/ride-out, torso collapses (`tilt > 80°` relative to slope normal), or the athlete fails to complete the `0.60 s` post-landing settle window within the `7.0 s` episode limit.
 3. **`OUT_OF_BOUNDS_FOUL`**: Lateral drift exceeds the official corridor (`|y| > 2.50 m`) at any time.
 
+4. **`GAP_FOUL`** occurs when the first ski touchdown misses the landing slope, the pelvis has yet to clear `x = 2.50 m`, or flight lasts under `0.20 s`.
+
 ## Scoring
-- **Raw metric**: Official Olympic Big Air judged score (`pts`, `[0, 100]` scale, higher is better), awarded only for foul-free jumps with a completed `0.60 s` upright ride-out:
+- DNF progress is zero before launch or after a boundary or gap foul. Otherwise, launch earns 50%, landing earns 75%, and ride-out progress increases credit up to 99%.
+- **Raw metric**: Benchmark Big Air score (`pts`, `[0, 100]` scale, higher is better), awarded only for foul-free jumps with a completed `0.60 s` upright ride-out:
   - **Clean Jump & Stomp Base (`26 pts`)**: Clean takeoff, gap clearance, and stomped ride-out.
   - **Amplitude (`0–24 pts`)**: Peak minimum foot height above kicker lip `z = 7.80 m` (full credit at `+2.40 m`).
-  - **Aerial Rotation (`0–26 pts`)**: Clean integrated mid-air yaw/pitch rotation above `30°` passive arc (full credit at `390°`).
-  - **Grab & Tuck Style (`0–10 pts`)**: Compactness combining palm-to-ski grab proximity and mid-air knee tuck.
+  - **Aerial Rotation (`0–26 pts`)**: Magnitude of the net signed pelvis yaw and pitch integrals above `30°` passive arc (full credit at `390°`).
+  - **Grab & Tuck Style (`0–10 pts`)**: Compactness combining palm-to-ski grab proximity and mid-air knee tuck. Each must be sustained over a continuous `0.15 s` interval.
   - **Landing Stability (`0–14 pts`)**: Low mean slope-relative torso tilt and centered lateral tracking during the `0.60 s` settle window.
-- **Medal thresholds**: Bronze `42.0 pts`, Silver `65.0 pts`, Gold `84.0 pts`, World Record anchor `98.0 pts`.
-- **Evaluation**: Best valid attempt across 5 deterministic seeds (`0, 101, 202, 303, 404`: 1 nominal + 4 perturbed with per-seed snow friction `μ ∈ [0.025, 0.036]`, crosswind/gusts, and start-pose perturbations).
+- **Medal thresholds** · Bronze `42.0 pts` (400 pts), Silver `65.0 pts` (650 pts), Gold `84.0 pts` (850 pts), Benchmark anchor `98.0 pts` (1000 pts).
+- Scores interpolate linearly between thresholds through Gold. Above Gold, scoring remains linear and caps at 1200 points.
+- **Evaluation**: Best valid attempt across 5 deterministic seeds (1 nominal + 4 perturbed with per-seed snow friction `μ ∈ [0.025, 0.036]`, crosswind/gusts, and start-pose perturbations).
 
 ---
 
@@ -51,5 +55,4 @@ Control a full-body 3D **Unitree G1 humanoid (43 DoF, with Dex3 hands)** mounted
    - The offline verifier loads `/app/policy.py:SubmittedPolicy` in a **subprocess-isolated runner** (your policy receives ONLY the legal `obs` dictionary and `meta`, never `MjModel` or `MjData`).
    - Evaluated across **5 seeds** (1 nominal seed `0` + 4 held-out perturbed seeds with realistic wind/pose/friction/current variations).
    - **Pass criterion (`reward = 1`)**: at least **3/5 valid attempts**, `integrity_ok == True`, and best score reaches at least **SILVER / Olympic Qualifying Standard** (`65.0 pts`, higher is better, `>= 650` Olympics points).
-   - **Medal anchors**: Bronze = `42.0 pts` (400 pts), Silver = `65.0 pts` (650 pts), Gold = `84.0 pts` (850 pts), World Record = `98.0 pts` (1000 pts).
-4. **Prohibited**: Do not attempt network access, mutate simulator internals, return NaN/Inf actions, or exceed per-step compute limits (`25 ms/step` average).
+4. **Prohibited**: Do not attempt network access, mutate simulator internals, return NaN/Inf actions, or exceed per-step compute limits (`25 ms/step` measured by the verifier including IPC, at most five overruns per attempt).

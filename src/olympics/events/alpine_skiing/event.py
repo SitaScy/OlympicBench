@@ -96,13 +96,12 @@ class AlpineSkiingEvent(BaseOlympicEvent):
         max_episode_seconds=25.0,
         control_dt=0.02,
         physics_dt=0.002,
-        n_attempts=3,
         nominal_seed=0,
         eval_seeds=(0, 101, 202, 303, 404),
         bronze_threshold=16.5,
         silver_threshold=12.0,
         gold_threshold=9.2,
-        world_record_anchor=7.8,
+        world_record_anchor=5.2,
         description=(
             "Full-body 3D Unitree G1 (43 DoF) Winter Olympic Alpine Skiing Slalom: descend a "
             "44 m, 12.5 deg snow piste on carving alpine skis with anisotropic ski-snow edging "
@@ -560,6 +559,7 @@ class AlpineSkiingEvent(BaseOlympicEvent):
         self._prev_pelvis_y = pelvis_y
         self._prev_lfoot_y = float(data.site_xpos[self._lfoot_sid][1])
         self._prev_rfoot_y = float(data.site_xpos[self._rfoot_sid][1])
+        self._prev_torso_y = float(data.xpos[self._torso_id, 1])
         self._prev_torso_s = torso_s
         self._prev_time = float(data.time)
         self._max_s_reached = max(0.0, pelvis_s)
@@ -665,24 +665,29 @@ class AlpineSkiingEvent(BaseOlympicEvent):
 
             # 3. Longitudinal snow glide + edge/skid carving drag
             skid_frac = (v_lat * v_lat) / (v_lat * v_lat + 1.0)
-            mu_long = (0.042 + 0.16 * (sin_phi * sin_phi) + 0.45 * skid_frac) * self._glide_scale
-            f_long_mag = -normal_n * mu_long * math.tanh(v_par / 0.20)
+            mu_long = (0.072 + 0.16 * (sin_phi * sin_phi) + 0.45 * skid_frac) * self._glide_scale
+            # Credit the 0.030 Coulomb friction already supplied by MuJoCo.
+            f_long_mag = -normal_n * max(0.0, mu_long - 0.030) * math.tanh(v_par / 0.20)
 
             f_total = f_long_mag * u_par + f_lat_mag * u_lat
 
-            # 4. Self-stabilizing carving yaw alignment (weathercock tangency + arc-rate tracking):
-            #    Keeps ski heading closely tangent to its carved velocity vector (eliminating
-            #    spin-out while ensuring crisp rail-like slalom carving).
+            # 4. Limit the contact yaw moment by the available edge
+            # traction at the tip/tail (0.42 m from the mounting point).
             omega_n = float(np.dot(omega, n_hat))
             slip_angle = math.atan2(v_lat, max(1.0, abs(v_par)))
             omega_carve = (v_par * sin_phi / SIDECUT_RADIUS) * 1.10 * self._edge_scale
-            tau_n = float(
-                np.clip(
-                    1.10 * normal_n * slip_angle + 0.16 * normal_n * (omega_carve - omega_n),
-                    -60.0,
-                    60.0,
-                )
-            )
+            moment_cap = 0.42 * f_lat_cap
+            tau_n = float(np.clip(
+                normal_n * (1.10 * slip_angle + 0.16 * (omega_carve - omega_n)),
+                -moment_cap, moment_cap,
+            ))
+            # Snow cannot do positive net work. Project the contact wrench
+            # onto the passive half-space, including its rotational work.
+            power = float(f_total @ v_plane) + tau_n * omega_n
+            if power > 0:
+                norm2 = float(v_plane @ v_plane) + (0.42 * omega_n)**2
+                f_total -= (power / norm2) * v_plane
+                tau_n -= (power / norm2) * 0.42**2 * omega_n
 
             data.xfrc_applied[bid, 0:3] += f_total
             data.xfrc_applied[bid, 3:6] += tau_n * n_hat
@@ -770,7 +775,7 @@ class AlpineSkiingEvent(BaseOlympicEvent):
                         f"Non-foot body '{bad_body}' contacted snow piste at s={pelvis_s:.2f}m",
                     )
 
-            # 4. Finish line crossing at s >= COURSE_LENGTH (40.0 m)
+            # 4. Finish line crossing at s >= COURSE_LENGTH (44.0 m)
             if torso_s >= COURSE_LENGTH and not self.has_foul():
                 if not all(self.gate_passed):
                     self.record_foul(
@@ -783,14 +788,21 @@ class AlpineSkiingEvent(BaseOlympicEvent):
                     ds_t = max(1e-6, torso_s - self._prev_torso_s)
                     alpha_t = float(np.clip((COURSE_LENGTH - self._prev_torso_s) / ds_t, 0.0, 1.0))
                     t_cross = self._prev_time + alpha_t * (t - self._prev_time)
-                    self.finished = True
-                    self.finish_sim_time = t
-                    self.race_time = max(0.01, t_cross)
+                    finish_y = self._prev_torso_y + alpha_t * (
+                        data.xpos[self._torso_id, 1] - self._prev_torso_y
+                    )
+                    if abs(finish_y) > FINISH_HALF_WIDTH:
+                        self.record_foul("COURSE_OUT_FOUL", "Torso crossed outside the finish arch")
+                    else:
+                        self.finished = True
+                        self.finish_sim_time = t
+                        self.race_time = max(0.01, t_cross)
 
         self._prev_pelvis_s = pelvis_s
         self._prev_pelvis_y = pelvis_y
         self._prev_lfoot_y = lfoot_y
         self._prev_rfoot_y = rfoot_y
+        self._prev_torso_y = float(data.xpos[self._torso_id, 1])
         self._prev_torso_s = torso_s
         self._prev_time = t
 

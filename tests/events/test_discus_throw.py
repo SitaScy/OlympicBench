@@ -148,45 +148,29 @@ def test_discus_throw_foul_rules() -> None:
     assert any(f.code in ("CIRCLE_FOUL", "CIRCLE_FALL_FOUL") for f in r_circle.fouls)
 
 
-def test_discus_throw_aero_and_spin_extend_flight() -> None:
-    """Verify flat high-spin aerodynamic lift significantly extends flight distance."""
-
-    def _simulate_release(tilt_deg: float, spin_z: float, enable_lift: bool) -> float:
-        ev = DiscusThrowEvent()
-        ev.reset(seed=0)
-        assert ev.model is not None and ev.data is not None
-        if not enable_lift:
-            ev.aero.cl_alpha = 0.0
-            ev.aero.spin_lift_coeff = 0.0
-        ev.grip.update(ev.model, ev.data, 1.0)
-        jnt = mujoco.mj_name2id(ev.model, mujoco.mjtObj.mjOBJ_JOINT, "discus_freejoint")
-        qa = int(ev.model.jnt_qposadr[jnt])
-        va = int(ev.model.jnt_dofadr[jnt])
-        th = math.radians(-tilt_deg)
-        ev.data.qpos[qa : qa + 3] = [0.5, 0.0, 1.2]
-        ev.data.qpos[qa + 3 : qa + 7] = [math.cos(th * 0.5), 0.0, math.sin(th * 0.5), 0.0]
-        elev = math.radians(34.0)
-        ev.data.qvel[va : va + 3] = [9.0 * math.cos(elev), 0.0, 9.0 * math.sin(elev)]
-        ev.data.qvel[va + 3 : va + 6] = [0.0, 0.0, spin_z]
-        mujoco.mj_forward(ev.model, ev.data)
-
-        bid = mujoco.mj_name2id(ev.model, mujoco.mjtObj.mjOBJ_BODY, "discus")
-        for _ in range(2500):
-            ev.data.xfrc_applied[:] = 0.0
-            ev.aero.apply(ev.model, ev.data, active=True)
-            if enable_lift:
-                ev._apply_discus_gyro_aero(ev.model, ev.data)
-            mujoco.mj_step(ev.model, ev.data)
-            if ev.data.xpos[bid][2] <= 0.03:
-                break
-        return float(ev.data.xpos[bid][0]) - 1.0
-
-    dist_drag_only = _simulate_release(tilt_deg=22.0, spin_z=22.0, enable_lift=False)
-    dist_flat_no_spin = _simulate_release(tilt_deg=22.0, spin_z=0.0, enable_lift=True)
-    dist_flat_high_spin = _simulate_release(tilt_deg=22.0, spin_z=22.0, enable_lift=True)
-
-    assert dist_flat_high_spin > dist_flat_no_spin + 0.5
-    assert dist_flat_high_spin > dist_drag_only + 1.0
+def test_discus_spin_does_not_supply_lift_at_zero_incidence() -> None:
+    ev = DiscusThrowEvent()
+    ev.reset(seed=0)
+    m, d = ev.model, ev.data
+    bid = m.body("discus").id
+    assert abs(m.body_mass[bid] - 0.7) < 1e-9
+    ev.grip.update(m, d, 1.0)
+    joint = d.joint("discus_freejoint")
+    joint.qvel[:] = [12, 0, 0, 0, 0, 22]
+    for tilt in (0.0, 0.2, -0.2):
+        joint.qpos[3:] = [math.cos(tilt / 2), 0, -math.sin(tilt / 2), 0]
+        mujoco.mj_forward(m, d)
+        d.xfrc_applied[:] = 0
+        ev.aero.apply(m, d)
+        ev._apply_discus_gyro_aero(m, d)
+        fx, _, fz, _, torque_y, _ = d.xfrc_applied[bid]
+        assert fx < 0
+        if tilt == 0:
+            assert abs(fz) < 1e-10 and abs(torque_y) < 1e-10
+            edge_drag = fx
+        else:
+            assert fx < edge_drag and fz * tilt > 0
+            assert torque_y * tilt < 0
 
 
 def test_discus_throw_isolated_subprocess_eval() -> None:

@@ -3,12 +3,39 @@
 from __future__ import annotations
 
 import itertools
+import math
+from functools import lru_cache
 
 import numpy as np
 
 from olympics.core.base_event import AttemptResult, EventMeta, EventResult
 
 DNF_MAX_POINTS = 350.0  # Strictly below Bronze (400 pts) and Silver pass gate (650 pts)
+
+
+@lru_cache
+def _log_curvature(ratio: float) -> float:
+    """Solve k/log(1+k) = ratio so the slope at gold matches the previous segment."""
+    if ratio <= 1.0:
+        return 0.0
+    lo, hi = 0.0, 2.0 * ratio**2
+    for _ in range(52):
+        mid = (lo + hi) / 2
+        if mid < ratio * math.log1p(mid):
+            lo = mid
+        else:
+            hi = mid
+    return hi
+
+
+def _above_gold(gain: float, span: float, silver_to_gold: float) -> float:
+    # Concave when the 1000-point target is distant. Keep a linear segment
+    # for short spans where there is no drop in marginal points at gold.
+    k = _log_curvature(200.0 * span / (150.0 * silver_to_gold))
+    fraction = gain / span
+    if k > 0:
+        fraction = math.log1p(k * fraction) / math.log1p(k)
+    return min(1200.0, 850.0 + 150.0 * fraction)
 
 
 def compute_normalized_score(
@@ -24,7 +51,7 @@ def compute_normalized_score(
       - Bronze threshold -> 400 pts
       - Silver threshold -> 650 pts
       - Gold threshold -> 850 pts
-      - World record anchor -> 1000 pts (extrapolates smoothly up to 1200)
+      - Benchmark anchor -> 1000 pts (extrapolates smoothly up to 1200)
     """
     if not valid:
         prog = float(np.clip(partial_progress, 0.0, 1.0))
@@ -37,33 +64,30 @@ def compute_normalized_score(
     g = meta.gold_threshold
     wr = meta.world_record_anchor
 
+    if not math.isfinite(raw_score) or raw_score <= 0.0:
+        return 0.0
+    direction = 1.0 if meta.higher_is_better else -1.0
+    gain = direction * (raw_score - g)
+    if gain >= 0.0:
+        return _above_gold(gain, direction * (wr - g), direction * (g - s))
+
+    # Preserve zero-based scoring for field events. A valid timed finish
+    # always outranks the maximum partial credit, even after rounding.
     if meta.higher_is_better:
-        if raw_score <= 0.0:
-            return 0.0
-        anchors = [(0.0, 0.0), (b, 400.0), (s, 650.0), (g, 850.0), (wr, 1000.0)]
-        for (x0, y0), (x1, y1) in itertools.pairwise(anchors):
-            if raw_score <= x1 and x1 > x0:
-                return y0 + (raw_score - x0) / (x1 - x0) * (y1 - y0)
-        # Extrapolate beyond WR anchor
-        slope = 150.0 / max(wr - g, 1e-6)
-        return min(1200.0, 1000.0 + (raw_score - wr) * slope)
+        first = (0.0, DNF_MAX_POINTS + 1.0 if meta.event_id == "freestyle_skiing" else 0.0)
     else:
-        # Lower is better (timed events in seconds)
-        if raw_score <= 0.0 or raw_score == float("inf"):
-            return 0.0
-        worst = max(meta.max_episode_seconds, b * 1.6)
-        if raw_score >= worst:
-            return 0.0
-        anchors = [(worst, 0.0), (b, 400.0), (s, 650.0), (g, 850.0), (wr, 1000.0)]
-        for (x0, y0), (x1, y1) in itertools.pairwise(anchors):
-            if raw_score >= x1 and x0 > x1:
-                return y0 + (x0 - raw_score) / (x0 - x1) * (y1 - y0)
-        slope = 150.0 / max(g - wr, 1e-6)
-        return min(1200.0, 1000.0 + (wr - raw_score) * slope)
+        first = (max(meta.max_episode_seconds, b * 1.6), DNF_MAX_POINTS + 1.0)
+        if raw_score >= first[0]:
+            return first[1]
+    anchors = [first, (b, 400.0), (s, 650.0), (g, 850.0)]
+    for (x0, y0), (x1, y1) in itertools.pairwise(anchors):
+        if direction * (raw_score - x1) <= 0:
+            return y0 + (raw_score - x0) / (x1 - x0) * (y1 - y0)
+    raise ValueError(f"Invalid medal anchors for {meta.event_id}")
 
 
 def compute_medal(raw_score: float, meta: EventMeta, valid: bool) -> str:
-    if not valid:
+    if not valid or not math.isfinite(raw_score) or raw_score <= 0.0:
         return "NONE"
     if meta.higher_is_better:
         if raw_score >= meta.world_record_anchor:

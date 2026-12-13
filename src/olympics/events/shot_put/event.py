@@ -7,12 +7,14 @@ import math
 import mujoco
 import numpy as np
 
+from olympics.core.athletics import circle_violation
 from olympics.core.base_event import AttemptResult, BaseOlympicEvent, EventMeta
 from olympics.core.physics_hooks import (
     GripWeldHook,
     ProjectileAeroHook,
     WindField,
     add_weld_equality,
+    body_velocity,
 )
 from olympics.core.robot_loader import (
     G1_NU,
@@ -40,13 +42,12 @@ class ShotPutEvent(BaseOlympicEvent):
         max_episode_seconds=6.0,
         control_dt=0.02,
         physics_dt=0.002,
-        n_attempts=3,
         nominal_seed=0,
         eval_seeds=(0, 101, 202, 303, 404),
         bronze_threshold=1.5,
         silver_threshold=3.0,
         gold_threshold=4.8,
-        world_record_anchor=16.5,
+        world_record_anchor=23.56,
         description=(
             "Full-body 3D Unitree G1 (43 DoF) shot put inside a throwing circle "
             "with stopboard foul detection, 34.92-degree sector rules, and post-release balance."
@@ -82,6 +83,7 @@ class ShotPutEvent(BaseOlympicEvent):
 
         # Stadium turf ground
         floor = spec.worldbody.add_geom()
+        floor.contype = 3
         floor.name = "stadium_floor"
         floor.type = mujoco.mjtGeom.mjGEOM_PLANE
         floor.size = [40.0, 40.0, 0.1]
@@ -100,6 +102,7 @@ class ShotPutEvent(BaseOlympicEvent):
 
         # White stopboard at front rim of circle (x = CIRCLE_RADIUS)
         stopboard = spec.worldbody.add_geom()
+        stopboard.contype = 3
         stopboard.name = "stopboard"
         stopboard.type = mujoco.mjtGeom.mjGEOM_BOX
         stopboard.size = [0.03, 0.35, 0.04]
@@ -152,7 +155,7 @@ class ShotPutEvent(BaseOlympicEvent):
         shot_geom.friction = [0.6, 0.02, 0.005]
         # Avoid self-collision explosion with fingers while gripped; collides with floor/stopboard
         shot_geom.contype = 2
-        shot_geom.conaffinity = 1
+        shot_geom.conaffinity = 2
 
         # Equality weld linking right wrist to shot ball (disabled cleanly upon release)
         add_weld_equality(
@@ -188,13 +191,12 @@ class ShotPutEvent(BaseOlympicEvent):
         self.grip.reset(model, data, initially_active=True)
         mujoco.mj_forward(model, data)
 
-        # Snap shot ball to exact right palm world position before stepping
-        rpalm_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_SITE, "right_palm")
-        shot_jnt = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, "shot_freejoint")
-        qadr = int(model.jnt_qposadr[shot_jnt])
-        if rpalm_id >= 0:
-            data.qpos[qadr : qadr + 3] = data.site_xpos[rpalm_id] + np.array([0.02, 0.0, 0.02])
-            data.qpos[qadr + 3 : qadr + 7] = np.array([1.0, 0.0, 0.0, 0.0])
+        # Initialize at the exact wrist-relative weld pose, including wrist rotation.
+        wrist = model.body("right_wrist_yaw_link").id
+        qadr = int(model.joint("shot_freejoint").qposadr[0])
+        offset = model.equality("shot_grip").data[3:6]
+        data.qpos[qadr : qadr + 3] = data.xpos[wrist] + data.xmat[wrist].reshape(3, 3) @ offset
+        data.qpos[qadr + 3 : qadr + 7] = data.xquat[wrist]
 
         self.impact_pos = None
         self.impact_time = None
@@ -211,7 +213,7 @@ class ShotPutEvent(BaseOlympicEvent):
         is_released = self.grip.update(model, data, self._release_cmd)
         if is_released and not was_released:
             shot_bid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "shot_ball")
-            self.release_speed = float(np.linalg.norm(data.cvel[shot_bid, 3:6]))
+            self.release_speed = float(np.linalg.norm(body_velocity(model, data, shot_bid)[3:]))
 
         self.aero.apply(model, data, active=self.grip.released and self.impact_pos is None)
 
@@ -220,27 +222,14 @@ class ShotPutEvent(BaseOlympicEvent):
         shot_pos = data.xpos[shot_bid]
         self.max_ball_height = max(self.max_ball_height, float(shot_pos[2]))
 
-        # Check circle boundary foul during throw and post-release stability window
-        check_foul = (not self.grip.released) or (
+        # Monitor all support points through touchdown and the minimum stability window.
+        if self.impact_time is None or (
             self.grip.release_time is not None
-            and (data.time - self.grip.release_time) <= POST_RELEASE_STABILITY_S
-        )
-        if check_foul:
-            for site_name in ("left_foot", "right_foot"):
-                sid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_SITE, site_name)
-                if sid >= 0:
-                    fpos = data.site_xpos[sid]
-                    r = float(math.hypot(fpos[0], fpos[1]))
-                    if fpos[2] < 0.08 and (r > CIRCLE_RADIUS + 0.02 or fpos[0] > CIRCLE_RADIUS + 0.01):
-                        self.record_foul(
-                            "CIRCLE_FOUL",
-                            f"{site_name} stepped outside throwing circle at ({fpos[0]:.2f}, {fpos[1]:.2f})",
-                        )
-            # Stepping on top of or beyond stopboard / falling forward out of circle
-            torso_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "torso_link")
-            tpos = data.xpos[torso_id]
-            if tpos[2] < 0.35 and float(math.hypot(tpos[0], tpos[1])) > CIRCLE_RADIUS:
-                self.record_foul("CIRCLE_FALL_FOUL", "Body fell outside throwing circle")
+            and data.time - self.grip.release_time < POST_RELEASE_STABILITY_S
+        ):
+            foul = circle_violation(model, data, CIRCLE_RADIUS)
+            if foul:
+                self.record_foul(*foul)
 
         # Detect first ground impact after release
         if self.grip.released and self.impact_pos is None and shot_pos[2] <= SHOT_RADIUS + 0.015:
@@ -257,16 +246,19 @@ class ShotPutEvent(BaseOlympicEvent):
         obs = get_g1_base_obs(model, data)
         shot_bid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "shot_ball")
         obs["shot_pos"] = data.xpos[shot_bid].copy()
-        obs["shot_vel"] = data.cvel[shot_bid, 3:6].copy()
+        obs["shot_vel"] = body_velocity(model, data, shot_bid)[3:]
         obs["released"] = np.array([1.0 if self.grip.released else 0.0], dtype=np.float64)
         obs["circle_radius"] = np.array([CIRCLE_RADIUS], dtype=np.float64)
         obs["wind"] = self.wind.sample(float(data.time))
         return obs
 
     def is_terminated(self, model: mujoco.MjModel, data: mujoco.MjData) -> bool:
-        if self.impact_time is not None and (data.time - self.impact_time) >= 0.45:
-            return True
-        return bool(self.has_foul() and self.grip.released and self.impact_time is not None)
+        return bool(
+            self.impact_time is not None
+            and self.grip.release_time is not None
+            and data.time - self.impact_time >= 0.45
+            and data.time - self.grip.release_time >= POST_RELEASE_STABILITY_S
+        )
 
     def get_hud_lines(self) -> list[str]:
         status = "RELEASED" if self.grip.released else "HOLDING"
@@ -280,6 +272,8 @@ class ShotPutEvent(BaseOlympicEvent):
             self.record_foul("NO_RELEASE", "Shot was never released before time limit")
         elif self.impact_pos is None:
             self.record_foul("NO_IMPACT", "Shot did not land before time limit")
+        elif self.grip.release_time is None or data.time - self.grip.release_time < POST_RELEASE_STABILITY_S:
+            self.record_foul("UNSTABLE_RELEASE", "Attempt ended before the stability window elapsed")
 
         if self.impact_pos is not None:
             raw_dist = max(

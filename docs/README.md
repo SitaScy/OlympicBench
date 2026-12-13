@@ -6,11 +6,11 @@ Documentation index for **OlympicBench: Can Agents Win Olympic Events?**
 | --- | --- |
 | [Quick start](quickstart.md) | Install (PyPI / source), list and verify events, evaluate a policy, tests, reports, Docker, replay viewer |
 | [How a task works](tasks.md) | Benchmark overview, what the agent receives and delivers, the policy API, the seeds |
-| [Events](events.md) | Event gallery and the 19-event program: event ids, physics, certified human records |
+| [Events](events.md) | Event gallery and the 19-event program: event ids, physics, historical reference marks |
 | [Leaderboard](leaderboard.md) | Agent results for all 5 entrants: summary, per-event points & marks, and 0–100% Normalized Elo |
 | [Watch replays](replays.md) | Broadcast replay links across all 5 entrants (80 `.olyr` files) and running the `web/` viewer locally |
 | [Scoring rules](scoring-rules.md) | Medal anchors, pass rule, partial progress, totals, integrity checks, baseline calibration |
-| [Scoring and calibration report](SCORING.md) | 19-event 3-tier calibration table (`v1.3.0`), 5-seed `mean ± std`, Cost of Transport, Decathlon and All-Around totals, and comparison with certified human World Records |
+| [Scoring and calibration report](SCORING.md) | 19-event 3-tier calibration table (`1.4.0.dev0`), 5-seed `mean ± std`, Cost of Transport, Decathlon and All-Around totals, and comparison with historical reference marks |
 | [Human records](HUMAN_RECORDS.md) | Certified human records for all 19 events (Men's WR, OR, latest Olympic Gold, Women's WR) and how the human comparison is computed |
 | [Real-Sensor Hard Mode](sensor-modes.md) | Sensor modes, delays and noise, onboard camera, observation allowlist |
 | [Harbor task packages](harbor.md) | Package layout, Harbor Hub download/run, agent container, verifier outputs, seeds, local grading, re-export |
@@ -33,7 +33,7 @@ Documentation index for **OlympicBench: Can Agents Win Olympic Events?**
 
 ## Other references
 
-- **[benchmark_manifest.json](../benchmark_manifest.json)**: frozen `v1.3.0` SHA-256 manifest of `core/`, `sdk/`, `assets/menagerie/unitree_g1/` and all 19 events.
+- **[benchmark_manifest.json](../benchmark_manifest.json)**: frozen `1.4.0.dev0` SHA-256 manifest of `core/`, `sdk/`, `assets/menagerie/unitree_g1/` and all 19 events.
 - **[Dockerfile](../Dockerfile)**: pure-CPU reproducible container with OSMesa headless rendering.
 - **[olympicbench.com/docs](https://olympicbench.com/docs/)**: getting started, writing a policy, scoring, Real-Sensor Hard Mode, Harbor task packages and replays.
 - **[CONTRIBUTING.md](../CONTRIBUTING.md)**: development setup, test suites, adding an event, and submitting a score or replay. Questions and bug reports go to [GitHub issues](https://github.com/reacher-z/OlympicBench/issues).

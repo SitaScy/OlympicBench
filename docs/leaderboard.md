@@ -1,5 +1,22 @@
 # Leaderboard
 
+> **Archived v1 table.** The model policies and complete five-seed results are unavailable here. The following numbers are preserved as published. WR denotes the historical simulation anchor. See [current baseline calibration](SCORING.md) for the development rules.
+
+## Evidence from the 80 bundled replays
+
+Run `python scripts/audit_replays.py` to check the frames and metadata. All 42 submitted-model files lack the benchmark version, cost of transport, action jitter and penetration fields. The container format version cannot date a benchmark run. Of these files, 10 are invalid attempts and 25 agree with the displayed best within rounding. Four valid attempts exceed the displayed best, which requires reconciliation with the original five-seed logs.
+
+| Event | Agent | Seed | Replay | Published |
+| --- | --- | ---: | ---: | ---: |
+| Sprint | GPT 6.1 Sol | 202 | 591.61 | 0.0 |
+| Pole vault | GPT 6 Astra | 101 | 734.00 | 726.0 |
+| High jump | Gemini 4 Neon | 0 | 951.67 | 951.3 |
+| Swimming | GPT 6 Astra | 303 | 869.25 | 869.1 |
+
+Three other recordings score below the published best. This can happen if a different seed was better. For example, Gemini 4 Neon swimming on seed 303 scored 890.62 versus the published 895.6. A single seed cannot determine a pass, and the archived Elo cannot be treated as a rating under the development rules.
+
+## Published standings
+
 Frontier coding agents wrote a controller for each of the 13 v1 events, running with high reasoning effort, and each submission was graded by its Harbor package over 5 seeds (seed 0 plus 4 perturbed seeds). An event counts as passed at 650 points or more with at least 3 of 5 valid seeds. All-Around sums the points of the passed events; the Decathlon covers the ten events listed in [docs/SCORING.md](SCORING.md).
 
 | Model | Events passed | World record | Gold | Silver | Bronze | Decathlon (10) | All-Around (13) |

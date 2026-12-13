@@ -7,6 +7,7 @@ import math
 import mujoco
 import numpy as np
 
+from olympics.core.athletics import BarClearance, ground_contacts
 from olympics.core.base_event import AttemptResult, BaseOlympicEvent, EventMeta
 from olympics.core.physics_hooks import (
     GripWeldHook,
@@ -20,6 +21,7 @@ from olympics.core.robot_loader import (
     G1_NU,
     add_lookat_camera,
     add_standard_stadium_lighting,
+    g1_joint_indices,
     get_g1_base_obs,
     get_g1_stand_ctrl,
     load_g1_spec,
@@ -43,6 +45,7 @@ PLANT_X_MIN = -0.25
 PLANT_X_MAX = 0.20
 PLANT_HALF_Y = 0.45
 PLANT_Z_MAX = 0.20
+MIN_PLANT_ENERGY_J = 10.0
 
 # 7-segment elastic vaulting pole parameters
 POLE_N_SEG = 7
@@ -50,7 +53,7 @@ POLE_SEG_LEN = 0.14
 POLE_REAR_OVERHANG = 0.35
 POLE_STIFFNESS = 220.0
 POLE_DAMPING = 0.90
-POLE_ARMATURE = 0.04
+POLE_ARMATURE = 0.015
 POLE_GRIP_DEG = 50.0
 POLE_TORQUESCALE = 0.18
 ATHLETE_X_START = -0.95
@@ -66,13 +69,12 @@ class PoleVaultEvent(BaseOlympicEvent):
         max_episode_seconds=3.2,
         control_dt=0.02,
         physics_dt=0.002,
-        n_attempts=3,
         nominal_seed=0,
         eval_seeds=(0, 101, 202, 303, 404),
         bronze_threshold=0.65,
         silver_threshold=0.88,
         gold_threshold=1.00,
-        world_record_anchor=1.20,
+        world_record_anchor=6.31,
         description=(
             "Full-body 3D Unitree G1 (43 DoF) pole vault with a real 7-segment spring-loaded "
             "elastic pole, recessed plant box, bilateral releasable hand welds, knockable "
@@ -101,7 +103,6 @@ class PoleVaultEvent(BaseOlympicEvent):
         self._bar_bid: int = -1
         self._pelvis_bid: int = -1
         self._pole_root_bid: int = -1
-        self._g1_body_ids: list[int] = []
         self._bend_qpos_adrs: list[int] = []
 
         # Attempt tracking state
@@ -115,12 +116,8 @@ class PoleVaultEvent(BaseOlympicEvent):
         self.landed_on_mat: bool = False
         self.land_time: float | None = None
         self._min_cross_z: float = float("inf")
-        self._crossed_bodies: set[int] = set()
         self._all_crossed_time: float | None = None
         self._crossed_outside_uprights: bool = False
-        self._prev_x: np.ndarray = np.zeros(0, dtype=np.float64)
-        self._prev_z: np.ndarray = np.zeros(0, dtype=np.float64)
-        self._prev_y: np.ndarray = np.zeros(0, dtype=np.float64)
 
     def configure_extra_actions(self) -> tuple[np.ndarray, np.ndarray]:
         # Extra channel [43]: bilateral pole release command (>0.5 releases both hands)
@@ -136,6 +133,7 @@ class PoleVaultEvent(BaseOlympicEvent):
 
         # Stadium base ground plane recessed at z=-0.10 so the plant box sits genuinely below grade
         base_floor = spec.worldbody.add_geom()
+        base_floor.contype = 5
         base_floor.name = "base_ground"
         base_floor.type = mujoco.mjtGeom.mjGEOM_PLANE
         base_floor.size = [30.0, 30.0, 0.1]
@@ -144,6 +142,7 @@ class PoleVaultEvent(BaseOlympicEvent):
 
         # Track runway (x < -0.26, top flush at z = 0.0)
         runway = spec.worldbody.add_geom()
+        runway.contype = 5
         runway.name = "runway"
         runway.type = mujoco.mjtGeom.mjGEOM_BOX
         runway.size = [4.87, 1.50, 0.05]
@@ -165,6 +164,7 @@ class PoleVaultEvent(BaseOlympicEvent):
         # Flanking runway slabs around the recessed plant box trough (|y| > 0.35)
         for side, sy in (("left", 1.0), ("right", -1.0)):
             slab = spec.worldbody.add_geom()
+            slab.contype = 5
             slab.name = f"box_flank_{side}"
             slab.type = mujoco.mjtGeom.mjGEOM_BOX
             slab.size = [0.355, 1.15, 0.05]
@@ -174,6 +174,7 @@ class PoleVaultEvent(BaseOlympicEvent):
 
         # Recessed plant box slide ramp sloping down into the back stopper pocket
         ramp = spec.worldbody.add_geom()
+        ramp.contype = 5
         ramp.name = "plant_box_ramp"
         ramp.type = mujoco.mjtGeom.mjGEOM_BOX
         ramp.size = [0.17, 0.35, 0.015]
@@ -185,6 +186,7 @@ class PoleVaultEvent(BaseOlympicEvent):
 
         # Angled steel stopper wall at x ~ 0.10 forming a 105-deg pocket that catches the pole tip
         stopper = spec.worldbody.add_geom()
+        stopper.contype = 5
         stopper.name = "plant_box_stopper"
         stopper.type = mujoco.mjtGeom.mjGEOM_BOX
         stopper.size = [0.04, 0.36, 0.14]
@@ -196,6 +198,7 @@ class PoleVaultEvent(BaseOlympicEvent):
 
         # Ground slab beneath landing mat
         post_slab = spec.worldbody.add_geom()
+        post_slab.contype = 5
         post_slab.name = "mat_base_ground"
         post_slab.type = mujoco.mjtGeom.mjGEOM_BOX
         post_slab.size = [4.0, 3.0, 0.05]
@@ -204,6 +207,7 @@ class PoleVaultEvent(BaseOlympicEvent):
 
         # Soft Olympic landing mat (x in [0.45, 3.20], y in [-1.50, +1.50], top z = 0.25)
         mat = spec.worldbody.add_geom()
+        mat.contype = 5
         mat.name = "landing_mat"
         mat.type = mujoco.mjtGeom.mjGEOM_BOX
         mat.size = [(MAT_X_MAX - MAT_X_MIN) * 0.5, MAT_HALF_Y, MAT_TOP_Z * 0.5]
@@ -216,6 +220,7 @@ class PoleVaultEvent(BaseOlympicEvent):
         # Upright standards & crossbar pegs at (x = 0.35, y = ±1.40)
         for side, sy in (("left", 1.0), ("right", -1.0)):
             std = spec.worldbody.add_geom()
+            std.contype = 5
             std.name = f"standard_{side}"
             std.type = mujoco.mjtGeom.mjGEOM_BOX
             std.size = [0.03, 0.03, 1.50]
@@ -223,6 +228,7 @@ class PoleVaultEvent(BaseOlympicEvent):
             std.rgba = [0.84, 0.86, 0.90, 1.0]
 
             peg = spec.worldbody.add_geom()
+            peg.contype = 5
             peg.name = f"peg_{side}"
             peg.type = mujoco.mjtGeom.mjGEOM_BOX
             peg.size = [0.025, 0.045, 0.008]
@@ -238,6 +244,7 @@ class PoleVaultEvent(BaseOlympicEvent):
         bar_fj.name = "crossbar_freejoint"
 
         bar_geom = bar_body.add_geom()
+        bar_geom.contype = 5
         bar_geom.name = "crossbar_geom"
         bar_geom.type = mujoco.mjtGeom.mjGEOM_CYLINDER
         bar_geom.size = [0.014, 1.31, 0.0]
@@ -249,6 +256,7 @@ class PoleVaultEvent(BaseOlympicEvent):
 
         for side, sy in (("left", 1.0), ("right", -1.0)):
             end = bar_body.add_geom()
+            end.contype = 5
             end.name = f"crossbar_end_{side}"
             end.type = mujoco.mjtGeom.mjGEOM_BOX
             end.size = [0.016, 0.035, 0.015]
@@ -293,11 +301,14 @@ class PoleVaultEvent(BaseOlympicEvent):
                 geom.rgba = [0.95, 0.78, 0.14, 1.0]  # Fiberglass yellow shaft
             geom.friction = [2.2, 0.03, 0.005] if i == POLE_N_SEG - 1 else [0.3, 0.01, 0.005]
             geom.solref = [0.018, 1.0]
-            # Collides with ground, plant box, and crossbar (bit 0) without finger self-collision explosions
+            # Collides with ground, plant box, and crossbar (bit 2) without finger self-collision explosions
             geom.contype = 4
-            geom.conaffinity = 1
+            geom.conaffinity = 4
 
             if i == POLE_N_SEG - 1:
+                # Resolve the narrow plug-stopper contact on a 5 ms time scale.
+                geom.priority = 1
+                geom.solref = [0.005, 1.0]
                 tip = seg.add_site()
                 tip.name = "pole_tip"
                 tip.pos = [POLE_SEG_LEN, 0.0, 0.0]
@@ -322,7 +333,7 @@ class PoleVaultEvent(BaseOlympicEvent):
             relpose_quat=grip_q,
             torquescale=POLE_TORQUESCALE,
         )
-        eq_r.solref = [0.018, 1.0]
+        eq_r.solref = [0.006, 1.0]
         eq_l = add_weld_equality(
             spec,
             name="pole_grip_left",
@@ -333,7 +344,7 @@ class PoleVaultEvent(BaseOlympicEvent):
             relpose_quat=grip_q,
             torquescale=POLE_TORQUESCALE,
         )
-        eq_l.solref = [0.018, 1.0]
+        eq_l.solref = [0.006, 1.0]
 
         # Broadcast, side, and overhead cameras
         add_lookat_camera(spec, "broadcast", pos=(0.40, -3.55, 1.60), target=(0.35, 0.0, 0.78))
@@ -388,7 +399,10 @@ class PoleVaultEvent(BaseOlympicEvent):
                 np.clip(val, model.actuator_ctrlrange[idx, 0], model.actuator_ctrlrange[idx, 1])
             )
 
-        data.qpos[7 : 7 + G1_NU] = ready + (rng.normal(0.0, j_noise, size=G1_NU) if j_noise > 0.0 else 0.0)
+        pose = ready + (rng.normal(0.0, j_noise, size=G1_NU) if j_noise > 0.0 else 0.0)
+        data.qpos[g1_joint_indices(model)[0]] = np.clip(
+            pose, model.actuator_ctrlrange[:G1_NU, 0], model.actuator_ctrlrange[:G1_NU, 1]
+        )
         data.ctrl[:G1_NU] = ready
         mujoco.mj_forward(model, data)
 
@@ -418,12 +432,11 @@ class PoleVaultEvent(BaseOlympicEvent):
         self._bar_bid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "crossbar")
         self._pelvis_bid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "pelvis")
         self._pole_root_bid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "pole_seg_0")
-        self._g1_body_ids = [
-            b
-            for b in range(1, model.nbody)
-            if not (mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_BODY, b) or "").startswith("pole_")
-            and (mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_BODY, b) or "") != "crossbar"
-        ]
+        self._clearance = BarClearance(model, data)
+        self._tip_geom = model.geom(f"pole_geom_{POLE_N_SEG - 1}").id
+        self._stopper = model.geom("plant_box_stopper").id
+        self._mat = model.geom("landing_mat").id
+        self._plant_energy = 0.0
         self._bend_qpos_adrs = [
             int(model.jnt_qposadr[mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, f"pole_bend_{i}")])
             for i in range(1, POLE_N_SEG)
@@ -440,12 +453,8 @@ class PoleVaultEvent(BaseOlympicEvent):
         self.landed_on_mat = False
         self.land_time = None
         self._min_cross_z = float("inf")
-        self._crossed_bodies = set()
         self._all_crossed_time = None
         self._crossed_outside_uprights = False
-        self._prev_x = np.array([data.xpos[b, 0] for b in self._g1_body_ids], dtype=np.float64)
-        self._prev_y = np.array([data.xpos[b, 1] for b in self._g1_body_ids], dtype=np.float64)
-        self._prev_z = np.array([data.xpos[b, 2] for b in self._g1_body_ids], dtype=np.float64)
 
     def apply_action(self, model: mujoco.MjModel, data: mujoco.MjData, action: np.ndarray) -> None:
         data.ctrl[:G1_NU] = action[:G1_NU]
@@ -457,14 +466,19 @@ class PoleVaultEvent(BaseOlympicEvent):
         self.aero.apply(model, data, active=True)
 
     def post_substep(self, model: mujoco.MjModel, data: mujoco.MjData) -> None:
-        # 1. Detect pole tip plant inside the recessed plant box
+        # The plug must touch the stopper while the athlete still holds the pole.
         tip = data.site_xpos[self._tip_sid]
-        if (
-            not self.pole_planted
-            and PLANT_X_MIN <= float(tip[0]) <= PLANT_X_MAX
-            and abs(float(tip[1])) <= PLANT_HALF_Y
-            and float(tip[2]) < PLANT_Z_MAX
-        ):
+        holding = not self.grip_right.released and not self.grip_left.released
+        planted = (
+            holding and PLANT_X_MIN <= tip[0] <= PLANT_X_MAX
+            and abs(tip[1]) <= PLANT_HALF_Y and tip[2] < PLANT_Z_MAX
+            and any(
+                c.dist <= 0 and {c.geom1, c.geom2} == {self._stopper, self._tip_geom}
+                and np.linalg.norm(c.pos - tip) <= 0.04
+                for c in data.contact
+            )
+        )
+        if planted and not self.pole_planted:
             self.pole_planted = True
             self.plant_time = float(data.time)
 
@@ -472,6 +486,8 @@ class PoleVaultEvent(BaseOlympicEvent):
         bend_angles = np.array([float(data.qpos[a]) for a in self._bend_qpos_adrs], dtype=np.float64)
         energy = float(0.5 * POLE_STIFFNESS * np.sum(bend_angles * bend_angles))
         self.max_elastic_energy_j = max(self.max_elastic_energy_j, energy)
+        if planted:
+            self._plant_energy = max(self._plant_energy, energy)
         max_bend = float(np.max(np.abs(bend_angles)))
         self.max_pole_bend_rad = max(self.max_pole_bend_rad, max_bend)
 
@@ -490,32 +506,17 @@ class PoleVaultEvent(BaseOlympicEvent):
         pel_pos = data.xpos[self._pelvis_bid]
         self.max_pelvis_z = max(self.max_pelvis_z, float(pel_pos[2]))
 
-        cx = np.array([data.xpos[b, 0] for b in self._g1_body_ids], dtype=np.float64)
-        cy = np.array([data.xpos[b, 1] for b in self._g1_body_ids], dtype=np.float64)
-        cz = np.array([data.xpos[b, 2] for b in self._g1_body_ids], dtype=np.float64)
-        for i in range(len(self._g1_body_ids)):
-            if self._prev_x[i] < BAR_X <= cx[i]:
-                alpha = (BAR_X - self._prev_x[i]) / max(cx[i] - self._prev_x[i], 1e-9)
-                y_at = float((1.0 - alpha) * self._prev_y[i] + alpha * cy[i])
-                z_at = float((1.0 - alpha) * self._prev_z[i] + alpha * cz[i])
-                if abs(y_at) > BAR_HALF_SPAN:
-                    self._crossed_outside_uprights = True
-                self._min_cross_z = min(self._min_cross_z, z_at)
-                self._crossed_bodies.add(i)
-        self._prev_x = cx
-        self._prev_y = cy
-        self._prev_z = cz
-
-        if self._all_crossed_time is None and len(self._crossed_bodies) == len(self._g1_body_ids):
+        bounds = self._clearance.update(data, BAR_X)
+        if bounds is not None:
+            _, height, reach = bounds
+            self._crossed_outside_uprights |= reach > BAR_HALF_SPAN
+            self._min_cross_z = min(self._min_cross_z, height)
+        if self._all_crossed_time is None and self._clearance.low[:, 0].min() > BAR_X:
             self._all_crossed_time = float(data.time)
 
-        # 5. Detect landing on the soft mat after crossing
         if (
-            self._all_crossed_time is not None
-            and not self.landed_on_mat
-            and MAT_X_MIN <= float(pel_pos[0]) <= MAT_X_MAX
-            and abs(float(pel_pos[1])) <= MAT_HALF_Y
-            and float(np.min(cz)) <= MAT_TOP_Z + 0.12
+            self._all_crossed_time is not None and not self.landed_on_mat
+            and any(gid == self._mat for _, gid, _ in ground_contacts(model, data))
         ):
             self.landed_on_mat = True
             self.land_time = float(data.time)
@@ -577,7 +578,7 @@ class PoleVaultEvent(BaseOlympicEvent):
         if not self.pole_planted:
             self.record_foul(
                 "NO_PLANT_FOUL",
-                "Pole tip never entered the recessed plant box region",
+                "Held pole tip never contacted the plant box stopper",
             )
 
         pel_pos = data.xpos[self._pelvis_bid]
@@ -585,7 +586,11 @@ class PoleVaultEvent(BaseOlympicEvent):
             MAT_X_MIN <= float(pel_pos[0]) <= MAT_X_MAX
             and abs(float(pel_pos[1])) <= MAT_HALF_Y
         )
-        all_crossed = len(self._crossed_bodies) == len(self._g1_body_ids)
+        if self._plant_energy < MIN_PLANT_ENERGY_J:
+            self.record_foul("INSUFFICIENT_BEND", "Pole never stored 10 J against the stopper")
+        if not (self.grip_right.released and self.grip_left.released):
+            self.record_foul("NO_RELEASE", "Pole was not released")
+        all_crossed = self._all_crossed_time is not None
         bar_stable = (
             self._all_crossed_time is not None
             and (float(data.time) - self._all_crossed_time) >= BAR_STABILITY_S
@@ -594,6 +599,8 @@ class PoleVaultEvent(BaseOlympicEvent):
 
         if (
             not all_crossed
+            or not self.landed_on_mat
+            or not bar_stable
             or not on_mat
             or self._crossed_outside_uprights
             or clearance < H_BAR
@@ -602,7 +609,7 @@ class PoleVaultEvent(BaseOlympicEvent):
                 "NO_CROSSING_FOUL",
                 (
                     f"Athlete failed clean crossing onto mat "
-                    f"(crossed={len(self._crossed_bodies)}/{len(self._g1_body_ids)}, "
+                    f"(crossed={all_crossed}, stable={bar_stable}, "
                     f"pelvis_x={float(pel_pos[0]):.2f} m, min_z={clearance:.3f} m)"
                 ),
             )
@@ -628,6 +635,7 @@ class PoleVaultEvent(BaseOlympicEvent):
                 "clearance_height_m": round(clearance, 4),
                 "pole_planted": self.pole_planted,
                 "plant_time_s": round(self.plant_time, 3) if self.plant_time is not None else None,
+                "plant_energy_j": round(self._plant_energy, 3),
                 "max_elastic_energy_j": round(self.max_elastic_energy_j, 3),
                 "max_pole_bend_rad": round(self.max_pole_bend_rad, 3),
                 "release_time_s": (
@@ -637,7 +645,7 @@ class PoleVaultEvent(BaseOlympicEvent):
                 ),
                 "bar_final_z_m": round(bar_final_z, 4),
                 "max_pelvis_z_m": round(self.max_pelvis_z, 4),
-                "landed_on_mat": on_mat,
+                "landed_on_mat": self.landed_on_mat,
                 "final_pelvis_xy": [round(float(pel_pos[0]), 3), round(float(pel_pos[1]), 3)],
             },
         )

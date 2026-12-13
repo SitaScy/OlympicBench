@@ -9,6 +9,7 @@ MUJOCO_GL=osmesa yourself on a CPU-only machine without EGL.
 from __future__ import annotations
 
 import os
+import sys
 
-if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+if sys.platform.startswith("linux") and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
     os.environ.setdefault("MUJOCO_GL", "egl")

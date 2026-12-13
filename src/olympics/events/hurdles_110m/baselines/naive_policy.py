@@ -54,7 +54,7 @@ _PARAMS: dict[str, float] = {
     "arm_amp": 0.3819346801130656,
     "arm_bias": 0.23883047404497204,
     "elbow_bend": 0.9418122503287395,
-    "h_lift": 0.04,
+    "h_lift": 0.08,
     "h_sig": 0.26,
     "h_dorsi": 0.14,
 }
@@ -86,7 +86,7 @@ def _quat_to_euler(q: np.ndarray) -> tuple[float, float, float]:
 
 
 class NaivePolicy(AthletePolicy):
-    """Cautious walking gait with high-knee step-over near each hurdle (Bronze-tier baseline)."""
+    """Cautious walking gait with high-knee step-over near each hurdle."""
 
     name = "hurdles_110m_naive"
 
@@ -102,6 +102,12 @@ class NaivePolicy(AthletePolicy):
 
     def reset(self, meta: dict[str, Any]) -> None:
         self.helper = G1StandingHelper(meta)
+        # Set the gait's calibrated start pose independently of SDK defaults.
+        self.helper.stand_action = self.helper.set_joints(
+            self.helper.stand_action,
+            {"left_shoulder_pitch_joint": 0.0, "right_shoulder_pitch_joint": 0.0,
+             "right_hand_thumb_1_joint": 0.724312},
+        )
         self.dt = float(meta["control_dt"])
         self.phase = 0.0
         self.go_elapsed = 0.0

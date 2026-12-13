@@ -6,7 +6,7 @@ Control a full-body 3D **Unitree G1 humanoid (43 DoF, with Dex3 hands)** inside 
 ## Aerodynamics & Spin
 After release, the discus experiences deterministic 3D wind (`WindField`) and full axisymmetric disc aerodynamics (`ProjectileAeroHook` + gyroscopic spin dynamics):
 - Edge-on flight minimizes drag (`cd ≈ 0.12`), whereas tumbling broadside spikes drag (`cd ≈ 1.15`).
-- Airfoil lift (`cl_alpha`), spin-induced Magnus force (`spin_lift_coeff`), and rigid-body gyroscopic stability reward high axial spin and flat release angles with significantly extended gliding flight.
+- Lift depends on incidence. Axial spin produces no extra lift at zero incidence in still air.
 
 ## Observation & Action Space
 - **Action (`dim=44`)**:
@@ -17,13 +17,14 @@ After release, the discus experiences deterministic 3D wind (`WindField`) and fu
   - Event sensors: `discus_pos`, `discus_vel`, `discus_angvel`, `discus_normal`, `released`, `circle_radius`, `wind`.
 
 ## Official Rules & Fouls
-1. **`CIRCLE_FOUL` / `CIRCLE_FALL_FOUL`**: Neither foot (`z < 0.08 m`) nor a fallen torso (`z < 0.35 m`) may touch outside `r > 1.02 m` before release or within `0.65 s` after release.
+1. **`CIRCLE_FOUL` / `CIRCLE_FALL_FOUL`** No body part may touch the ground outside the 1.00 m circle. Checks continue through impact and for at least 0.65 s after release.
 2. **`SECTOR_FOUL`**: First ground impact must satisfy `x > 1.00 m` and `|atan2(y, x)| <= 17.46°`.
 3. **`NO_RELEASE` / `NO_IMPACT`**: The discus must be released and touch down within `7.0 s`.
 
 ## Scoring
 - **Raw metric**: Horizontal distance (m, higher is better) from the circle front rim (`hypot(x, y) - 1.00 m`) to first ground impact.
-- **Medal thresholds**: Bronze `2.0 m`, Silver `6.0 m`, Gold `11.5 m`, World Record Anchor `52.9 m`.
+- **Medal thresholds** · Bronze `2.0 m` (400 pts), Silver `6.0 m` (650 pts), Gold `11.5 m` (850 pts), Benchmark anchor `75.56 m` (1000 pts).
+- Scores interpolate linearly between thresholds through Gold. Above Gold, scores follow a logarithmic curve up to 1200 points.
 - **Evaluation**: Best valid attempt across 5 seeds (1 nominal + 4 perturbed with wind and initial-pose jitter).
 
 ---
@@ -41,5 +42,4 @@ After release, the discus experiences deterministic 3D wind (`WindField`) and fu
    - The offline verifier loads `/app/policy.py:SubmittedPolicy` in a **subprocess-isolated runner** (your policy receives ONLY the legal `obs` dictionary and `meta`, never `MjModel` or `MjData`).
    - Evaluated across **5 seeds** (1 nominal seed `0` + 4 held-out perturbed seeds with realistic wind/pose/friction/current variations).
    - **Pass criterion (`reward = 1`)**: at least **3/5 valid attempts**, `integrity_ok == True`, and best score reaches at least **SILVER / Olympic Qualifying Standard** (`6.0 m`, higher is better, `>= 650` Olympics points).
-   - **Medal anchors**: Bronze = `2.0 m` (400 pts), Silver = `6.0 m` (650 pts), Gold = `11.5 m` (850 pts), World Record = `52.9 m` (1000 pts).
-4. **Prohibited**: Do not attempt network access, mutate simulator internals, return NaN/Inf actions, or exceed per-step compute limits (`25 ms/step` average).
+4. **Prohibited**: Do not attempt network access, mutate simulator internals, return NaN/Inf actions, or exceed per-step compute limits (`25 ms/step` measured by the verifier including IPC, at most five overruns per attempt).

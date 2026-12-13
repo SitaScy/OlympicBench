@@ -124,7 +124,7 @@ class NaivePolicy(AthletePolicy):
             n_b = R_p.T @ n_w
             pe = math.atan2(float(n_b[0]), float(n_b[2]))
             re = math.atan2(float(n_b[1]), float(n_b[2]))
-            u_p = -0.82 * pe + 0.14 * wy
+            u_p = -0.66 * pe + 0.07 * wy
             u_r = 0.24 * re + 0.04 * wx
             dk = float(np.clip(0.65 * re + 0.10 * wx, -0.30, 0.30))
 

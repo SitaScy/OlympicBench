@@ -4,7 +4,7 @@
 Control a full-body 3D **Unitree G1 humanoid (43 DoF, with Dex3 hands)** mounted on **carving alpine skis** to descend a groomed `44.0 m` snow piste (`12.5 deg` downhill pitch) and weave cleanly through **5 alternating red and blue slalom gates** (`s = 8.0, 16.0, 24.0, 32.0, 39.5 m`, staggered lateral centers `y = +1.0, -1.0, +1.0, -1.0, +0.8 m`, gate width `1.50 m`) to cross the overhead finish arch (`s = 44.0 m`) in the shortest possible time.
 
 ## Physics Model
-- **Anisotropic Ski-Snow Carving**: Each ski glides with low friction along its longitudinal heading while resisting lateral skidding and generating parabolic sidecut centripetal carving force (`R_sc = 3.8 m`) proportional to the ski's normal snow load, squared forward glide speed, and edging roll angle (`phi`), plus weathercock heading alignment along the carved trajectory.
+- **Anisotropic Ski-Snow Carving**: Each ski glides with low friction along its longitudinal heading while resisting lateral skidding and generating parabolic sidecut centripetal carving force (`R_sc = 3.8 m`) proportional to the ski's normal snow load, squared forward glide speed, and edging roll angle (`phi`), with a load-limited yaw moment. The combined ski force and torque cannot add mechanical energy. The longitudinal drag calculation deducts the base friction already applied by MuJoCo.
 - **Snowplow vs. Parallel Carving**: Wedging the skis inward (snowplow) increases lateral slip and snow drag for cautious speed control, whereas parallel edged carving maintains high downhill momentum.
 - **Aerodynamic Drag & Wind**: Quadratic aerodynamic drag acts on the torso with an altitude-adjusted air density (`1.10 kg/m^3`) and a height-dependent frontal drag area `CdA` (`0.34 m^2` in a deep racing tuck vs. `0.95 m^2` upright), coupled with a deterministic 3D `WindField`.
 
@@ -28,12 +28,13 @@ Control a full-body 3D **Unitree G1 humanoid (43 DoF, with Dex3 hands)** mounted
 
 ## Official Rules & Fouls
 1. **`GATE_MISS_FOUL`**: When crossing any slalom gate plane (`s = gate_s`), pelvis, left foot, or right foot passes outside the gate corridor `[y_center - 0.75 m, y_center + 0.75 m]` (catching both missed gates and FIS straddles), or crossing finish without clearing all 5 gates.
-2. **`COURSE_OUT_FOUL`**: Pelvis or either foot exits the blue-dyed piste boundary (`|y| > 4.0 m`).
+2. **`COURSE_OUT_FOUL`**: Pelvis or either foot exits the blue-dyed piste boundary (`|y| > 4.0 m`), or the torso crosses the finish plane outside the arch (`|y| > 3.2 m`).
 3. **`FALL_DNF`**: Torso perpendicular height above the snow drops below `0.40 m`, any non-foot G1 body contacts `snow_piste`, or the skier fails to cross `s = 44.0 m` within `25.0 s`.
 
 ## Scoring
 - **Raw metric**: Official finish time (`s`, **lower is better**, `higher_is_better=False`).
-- **Medal thresholds**: Bronze `16.5 s` (400 pts), Silver `12.0 s` (650 pts), Gold `9.2 s` (850 pts), World Record anchor `7.8 s` (1000 pts).
+- **Medal thresholds** · Bronze `16.5 s` (400 pts), Silver `12.0 s` (650 pts), Gold `9.2 s` (850 pts), Benchmark anchor `5.2 s` (1000 pts).
+- Scores interpolate linearly between thresholds through Gold. Above Gold, scores follow a logarithmic curve up to 1200 points.
 - **Partial Progress (DNF)**: Non-disqualified DNF runs (`FALL_DNF` without `GATE_MISS_FOUL` or `COURSE_OUT_FOUL`) that clear at least 1 slalom gate receive smooth partial-progress credit based on gates passed and along-slope distance reached (`0.0` if 0 gates passed or disqualified).
 - **Evaluation**: Best valid attempt across 5 seeds (1 nominal + 4 perturbed with deterministic 3D wind, snow glide/edge grip variation, and subtle initial stance jitter).
 
@@ -52,5 +53,4 @@ Control a full-body 3D **Unitree G1 humanoid (43 DoF, with Dex3 hands)** mounted
    - The offline verifier loads `/app/policy.py:SubmittedPolicy` in a **subprocess-isolated runner** (your policy receives ONLY the legal `obs` dictionary and `meta`, never `MjModel` or `MjData`).
    - Evaluated across **5 seeds** (1 nominal seed `0` + 4 held-out perturbed seeds with realistic wind/pose/friction/current variations).
    - **Pass criterion (`reward = 1`)**: at least **3/5 valid attempts**, `integrity_ok == True`, and best score reaches at least **SILVER / Olympic Qualifying Standard** (`12.0 s`, lower is better, `>= 650` Olympics points).
-   - **Medal anchors**: Bronze = `16.5 s` (400 pts), Silver = `12.0 s` (650 pts), Gold = `9.2 s` (850 pts), World Record = `7.8 s` (1000 pts).
-4. **Prohibited**: Do not attempt network access, mutate simulator internals, return NaN/Inf actions, or exceed per-step compute limits (`25 ms/step` average).
+4. **Prohibited**: Do not attempt network access, mutate simulator internals, return NaN/Inf actions, or exceed per-step compute limits (`25 ms/step` measured by the verifier including IPC, at most five overruns per attempt).

@@ -93,7 +93,12 @@ class ReferencePolicy(AthletePolicy):
 
         yaw_comp = -self._init_yaw
         t = float(obs["time"][0])
-        base = self.helper.stand_action.copy()
+        # The swing starts with neutral shoulders and an open right thumb.
+        base = self.helper.set_joints(
+            self.helper.stand_action,
+            {"left_shoulder_pitch_joint": 0.0, "right_shoulder_pitch_joint": 0.0,
+             "right_hand_thumb_1_joint": 0.724312},
+        )
 
         # Closed-loop torso upright feedback for ankle balance across perturbed seeds
         xmat = obs["torso_xmat"].reshape(3, 3)
@@ -112,9 +117,29 @@ class ReferencePolicy(AthletePolicy):
         cb_roll = float(np.clip(0.16 * (dy / r_head), -0.24, 0.24))
 
         if self._released:
-            # Post-release braced athletic recovery inside the 0.85 m throwing circle
-            legs = self._build_legs(base, 0.42, 0.42, 0.0, ankle_pitch_fb, ankle_roll_fb)
-            act = self.helper.set_joints(legs, {"waist_yaw_joint": yaw_comp})
+            # Absorb the release impulse in a deep squat inside the circle.
+            act = self.helper.set_joints(
+                base,
+                {
+                    "left_hip_pitch_joint": -0.254,
+                    "left_hip_roll_joint": 0.158,
+                    "left_knee_joint": 2.185,
+                    "left_ankle_pitch_joint": -1.093,
+                    "left_ankle_roll_joint": -0.568,
+                    "left_shoulder_pitch_joint": 0.043,
+                    "left_shoulder_roll_joint": 0.400,
+                    "right_hip_pitch_joint": -0.254,
+                    "right_hip_roll_joint": -0.242,
+                    "right_knee_joint": 2.185,
+                    "right_ankle_pitch_joint": -1.093,
+                    "right_ankle_roll_joint": -0.168,
+                    "right_shoulder_pitch_joint": 0.043,
+                    "right_shoulder_roll_joint": -0.400,
+                    "waist_yaw_joint": -1.064,
+                    "waist_roll_joint": -0.341,
+                    "waist_pitch_joint": -0.470,
+                },
+            )
             act[self.release_idx] = 1.0
             return act
 

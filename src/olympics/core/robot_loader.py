@@ -53,11 +53,11 @@ def load_g1_spec(
         if key.name == "stand":
             if len(key.ctrl) >= 38:
                 key.ctrl[23] = min(float(key.ctrl[23]), 1.04)
-                key.ctrl[37] = min(float(key.ctrl[37]), 1.04)
+                key.ctrl[37] = max(float(key.ctrl[37]), -1.04)
             if len(key.qpos) >= 45:
                 # qpos offset is +7 (floating base) relative to joint/actuator indices
                 key.qpos[7 + 23] = min(float(key.qpos[7 + 23]), 1.04)
-                key.qpos[7 + 37] = min(float(key.qpos[7 + 37]), 1.04)
+                key.qpos[7 + 37] = max(float(key.qpos[7 + 37]), -1.04)
 
     if add_palm_sites:
         for side, body_name, pos in (
@@ -101,6 +101,12 @@ def load_g1_spec(
     return spec
 
 
+def g1_joint_indices(model: mujoco.MjModel) -> tuple[np.ndarray, np.ndarray]:
+    """Position and velocity indices in control order (not XML tree order)."""
+    joints = model.actuator_trnid[:G1_NU, 0]
+    return model.jnt_qposadr[joints], model.jnt_dofadr[joints]
+
+
 def get_g1_stand_ctrl(model: mujoco.MjModel) -> np.ndarray:
     """Return the clamped 43-dim default standing actuator target for G1."""
     key_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_KEY, "stand")
@@ -140,7 +146,7 @@ def reset_g1_pose(
     high = model.actuator_ctrlrange[:G1_NU, 1]
     q_joints = np.clip(q_joints, low, high)
 
-    data.qpos[7 : 7 + G1_NU] = q_joints
+    data.qpos[g1_joint_indices(model)[0]] = q_joints
     data.qvel[:] = 0.0
     data.ctrl[:G1_NU] = q_joints
 
@@ -154,14 +160,15 @@ def get_g1_base_obs(model: mujoco.MjModel, data: mujoco.MjData) -> dict[str, np.
     lpalm_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_SITE, "left_palm")
     rpalm_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_SITE, "right_palm")
 
+    pos_idx, vel_idx = g1_joint_indices(model)
     obs: dict[str, np.ndarray] = {
         "time": np.array([data.time], dtype=np.float64),
         "root_pos": data.qpos[0:3].copy(),
         "root_quat": data.qpos[3:7].copy(),
         "root_linvel": data.qvel[0:3].copy(),
         "root_angvel": data.qvel[3:6].copy(),
-        "joint_pos": data.qpos[7 : 7 + G1_NU].copy(),
-        "joint_vel": data.qvel[6 : 6 + G1_NU].copy(),
+        "joint_pos": data.qpos[pos_idx],
+        "joint_vel": data.qvel[vel_idx],
         "pelvis_pos": data.xpos[pelvis_id].copy() if pelvis_id >= 0 else np.zeros(3),
         "torso_pos": data.xpos[torso_id].copy() if torso_id >= 0 else np.zeros(3),
         "torso_xmat": data.xmat[torso_id].copy() if torso_id >= 0 else np.eye(3).reshape(-1),

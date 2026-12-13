@@ -125,7 +125,9 @@ def test_adapter_runs_on_reference(event_id: str) -> None:
             r = math.hypot(mark["pos"][0], mark["pos"][1]) - CIRCLE_THROWS[event_id]
             assert r == pytest.approx(result.raw_score, abs=1e-3)
         elif event_id == "javelin_throw":
-            assert mark["pos"][0] == pytest.approx(result.raw_score, abs=1e-3)
+            radius = ann["physics"]["throwing_arc_radius"]
+            x, y, _ = mark["pos"]
+            assert math.hypot(x + radius, y) - radius == pytest.approx(result.raw_score, abs=1e-3)
         start_kind = "takeoff" if event_id in {"long_jump", "ski_jumping"} else "release"
         (release,) = _marks(ann, start_kind)
         assert release["t"] < mark["t"]

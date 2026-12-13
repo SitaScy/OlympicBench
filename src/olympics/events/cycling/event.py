@@ -12,11 +12,13 @@ from olympics.core.physics_hooks import (
     ProjectileAeroHook,
     WindField,
     add_weld_equality,
+    body_velocity,
     set_joint_damping,
 )
 from olympics.core.robot_loader import (
     G1_NU,
     add_standard_stadium_lighting,
+    g1_joint_indices,
     get_g1_base_obs,
     get_g1_stand_ctrl,
     load_g1_spec,
@@ -68,8 +70,10 @@ def _add_tube(
     g.size = [radius, 0.0, 0.0]
     g.rgba = rgba
     g.mass = mass
+    # Structural tubes accept robot contacts (bit 1). Wheels, clips and
+    # handlebars remain separate collision or constraint models.
     g.contype = 0
-    g.conaffinity = 0
+    g.conaffinity = int(body.name == "bike_frame")
     return g
 
 
@@ -134,13 +138,12 @@ class CyclingEvent(BaseOlympicEvent):
         max_episode_seconds=35.0,
         control_dt=0.02,
         physics_dt=0.002,
-        n_attempts=3,
         nominal_seed=0,
         eval_seeds=(0, 101, 202, 303, 404),
         bronze_threshold=13.0,
         silver_threshold=9.2,
         gold_threshold=7.2,
-        world_record_anchor=5.2,
+        world_record_anchor=6.2,
         description=(
             "Full-body 3D Unitree G1 (43 DoF) Olympic track cycling 60 m time trial "
             "on an articulated bicycle with fixed-gear crank-to-wheel drivetrain, "
@@ -339,6 +342,8 @@ class CyclingEvent(BaseOlympicEvent):
         # ------------------------------------------------------------------
         frame = spec.worldbody.add_body()
         frame.name = "bike_frame"
+        # The saddle weld already constrains this pair at the seat post.
+        spec.add_exclude(bodyname1="pelvis", bodyname2="bike_frame")
         frame.pos = [0.0, 0.0, 0.0]
         fj = frame.add_freejoint()
         fj.name = "bike_freejoint"
@@ -727,7 +732,7 @@ class CyclingEvent(BaseOlympicEvent):
         ):
             q[n2i[jname]] = jval
         q = np.clip(q, model.actuator_ctrlrange[:G1_NU, 0], model.actuator_ctrlrange[:G1_NU, 1])
-        data.qpos[7 : 7 + G1_NU] = q
+        data.qpos[g1_joint_indices(model)[0]] = q
         data.qvel[:] = 0.0
         data.ctrl[:G1_NU] = q
 
@@ -755,8 +760,7 @@ class CyclingEvent(BaseOlympicEvent):
         roll, _pitch, _yaw = _extract_bike_rpy(mat)
         torso_z = float(data.xpos[self._torso_bid][2])
 
-        vx = float(data.cvel[self._frame_bid, 3])
-        vy = float(data.cvel[self._frame_bid, 4])
+        vx, vy = body_velocity(model, data, self._frame_bid, origin=True)[3:5]
         speed = math.hypot(vx, vy)
         self.max_speed_mps = max(self.max_speed_mps, speed)
         self.max_abs_roll_deg = max(self.max_abs_roll_deg, abs(math.degrees(roll)))
@@ -802,7 +806,7 @@ class CyclingEvent(BaseOlympicEvent):
         bike_jnt = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, "bike_freejoint")
         badr = int(model.jnt_qposadr[bike_jnt])
         angvel = data.cvel[self._frame_bid, 0:3].copy()
-        linvel = data.cvel[self._frame_bid, 3:6].copy()
+        linvel = body_velocity(model, data, self._frame_bid, origin=True)[3:6]
         roll_rate = math.cos(yaw) * float(angvel[0]) + math.sin(yaw) * float(angvel[1])
 
         obs["bike_pos"] = pos
@@ -844,8 +848,7 @@ class CyclingEvent(BaseOlympicEvent):
     def get_hud_lines(self) -> list[str]:
         assert self.data is not None
         pos = self.data.xpos[self._frame_bid]
-        vx = float(self.data.cvel[self._frame_bid, 3])
-        vy = float(self.data.cvel[self._frame_bid, 4])
+        vx, vy = body_velocity(self.model, self.data, self._frame_bid, origin=True)[3:5]
         spd = math.hypot(vx, vy)
         mat = self.data.xmat[self._frame_bid].reshape(3, 3)
         roll, _, _ = _extract_bike_rpy(mat)
@@ -869,7 +872,7 @@ class CyclingEvent(BaseOlympicEvent):
             self._torso_pitch_sum / self._torso_pitch_count if self._torso_pitch_count > 0 else 0.0
         )
         final_x = float(data.xpos[self._frame_bid][0])
-        has_bounds_foul = any(f.code == "OUT_OF_BOUNDS_FOUL" for f in self.fouls)
+        has_bounds_foul = any(f.code == "TRACK_BOUNDS_FOUL" for f in self.fouls)
         if valid:
             partial_progress = 1.0
         elif not has_bounds_foul and final_x >= 1.0:

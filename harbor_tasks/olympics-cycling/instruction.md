@@ -11,6 +11,8 @@ Control a full-body 3D **Unitree G1 humanoid (43 DoF, with Dex3 hands)** mounted
 - **Aerodynamics & Wind**:
   - Deterministic seed-dependent headwind/crosswind (`WindField`) and quadratic aerodynamic drag (`ProjectileAeroHook`) on both `bike_frame` and `torso_link`. Pitching `torso_link` forward into an aerodynamic tuck genuinely lowers drag and increases top speed.
 
+The main frame tubes collide with the rider, except for the pelvis already constrained by the saddle weld. The SDK includes pedal and grip inverse kinematics.
+
 ## Observation & Action Space
 - **Action (`dim=43`)**:
   - `action[0:43]`: Joint position targets (rad) for all 43 Unitree G1 actuators (12 leg + 3 waist + 14 arm + 14 hand).
@@ -20,12 +22,13 @@ Control a full-body 3D **Unitree G1 humanoid (43 DoF, with Dex3 hands)** mounted
 
 ## Official Rules & Fouls
 1. **`CRASH_FOUL`**: Bike roll exceeds `±55°` or rider `torso_link` height drops below `0.35 m`.
-2. **`TRACK_BOUNDS_FOUL`**: Bicycle exits the velodrome track corridor (`|y| > 1.55 m`).
+2. **`TRACK_BOUNDS_FOUL`**: Bicycle exits the velodrome track corridor (`|y| > 1.55 m`). Crossing this boundary forfeits partial progress.
 3. **`DNF`**: Failing to cross the `x = 60.0 m` finish gate within `35.0 s`.
 
 ## Scoring
 - **Raw metric**: Finish time in seconds (`s`, **lower is better**).
-- **Medal thresholds**: Bronze `≤ 13.0 s` (400 pts), Silver `≤ 9.2 s` (650 pts), Gold `≤ 7.2 s` (850 pts), World Record anchor `5.2 s` (1000 pts).
+- **Medal thresholds** · Bronze `13.0 s` (400 pts), Silver `9.2 s` (650 pts), Gold `7.2 s` (850 pts), Benchmark anchor `6.2 s` (1000 pts).
+- Scores interpolate linearly between thresholds through Gold. Above Gold, scoring remains linear and caps at 1200 points.
 - **Evaluation**: Best (fastest) valid finish time across 5 seeds (1 nominal + 4 perturbed with wind and initial roll/yaw/crank variations).
 
 ---
@@ -43,5 +46,4 @@ Control a full-body 3D **Unitree G1 humanoid (43 DoF, with Dex3 hands)** mounted
    - The offline verifier loads `/app/policy.py:SubmittedPolicy` in a **subprocess-isolated runner** (your policy receives ONLY the legal `obs` dictionary and `meta`, never `MjModel` or `MjData`).
    - Evaluated across **5 seeds** (1 nominal seed `0` + 4 held-out perturbed seeds with realistic wind/pose/friction/current variations).
    - **Pass criterion (`reward = 1`)**: at least **3/5 valid attempts**, `integrity_ok == True`, and best score reaches at least **SILVER / Olympic Qualifying Standard** (`9.2 s`, lower is better, `>= 650` Olympics points).
-   - **Medal anchors**: Bronze = `13.0 s` (400 pts), Silver = `9.2 s` (650 pts), Gold = `7.2 s` (850 pts), World Record = `5.2 s` (1000 pts).
-4. **Prohibited**: Do not attempt network access, mutate simulator internals, return NaN/Inf actions, or exceed per-step compute limits (`25 ms/step` average).
+4. **Prohibited**: Do not attempt network access, mutate simulator internals, return NaN/Inf actions, or exceed per-step compute limits (`25 ms/step` measured by the verifier including IPC, at most five overruns per attempt).

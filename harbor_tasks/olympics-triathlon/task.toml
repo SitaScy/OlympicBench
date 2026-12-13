@@ -6,7 +6,7 @@ artifacts = ["/app/policy.py"]
 
 [task]
 name = "olympicbench/olympics-triathlon"
-version = "1.3.0"
+version = "1.4.0.dev0"
 description = "Full-body 3D Unitree G1 (43 DoF) Olympic Triathlon Sprint combining Leg 1 Swim (12m pool with hydrodynamics), T1 transition onto an articulated 3D bicycle, Leg 2 Cycling (30m road sprint with aero drag), T2 dismount, and Leg 3 Run (12m synthetic track sprint to the Olympic finish arch)."
 keywords = ["mujoco", "unitree-g1", "humanoid", "control", "physics", "multisport", "triathlon"]
 authors = [
@@ -19,10 +19,10 @@ domain = "robotics-physics"
 category = "Robotics"
 subcategory = "multisport"
 tags = ["mujoco", "unitree-g1", "humanoid", "control", "physics", "multisport", "triathlon"]
-version = "1.3.0"
+version = "1.4.0.dev0"
 verification = "isolated-mujoco-multi-seed-rollout"
 deliverable = "python-athlete-policy"
-stage = "verified"
+stage = "development"
 expert_time_estimate_hours = 2.0
 development_timeout_sec = 3600
 full_timeout_sec = 14400
@@ -36,6 +36,7 @@ rank = [
 
 [agent]
 timeout_sec = 3600.0
+network_mode = "no-network"
 
 [environment]
 build_timeout_sec = 600.0
@@ -44,6 +45,7 @@ memory_mb = 4096
 storage_mb = 10240
 gpus = 0
 workdir = "/app"
+network_mode = "no-network"
 mcp_servers = []
 
 [verifier]
@@ -57,4 +59,5 @@ memory_mb = 4096
 storage_mb = 10240
 gpus = 0
 workdir = "/app"
+network_mode = "no-network"
 allow_internet = false

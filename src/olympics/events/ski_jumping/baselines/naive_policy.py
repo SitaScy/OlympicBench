@@ -158,15 +158,18 @@ class NaivePolicy(AthletePolicy):
             else:
                 act = self._crouch_pose.copy()
 
+            # Extend through the last 0.90 m of the takeoff table.
+            roll_corr = float(np.clip(0.28 * roll + 0.05 * wx, -0.12, 0.12))
+            push = 0.12 * float(np.clip((0.90 - table_dist) / 0.60, 0.0, 1.0))
             pitch_err = pitch - slope_rad
             ankle_corr = float(np.clip(0.32 * pitch_err + 0.06 * wy, -0.20, 0.20))
             return self.helper.set_joints(
                 act,
                 {
-                    "left_ankle_pitch_joint": float(act[self.helper.idx("left_ankle_pitch_joint")]) + ankle_corr,
-                    "right_ankle_pitch_joint": float(act[self.helper.idx("right_ankle_pitch_joint")]) + ankle_corr,
-                    "left_ankle_roll_joint": 0.0,
-                    "right_ankle_roll_joint": 0.0,
+                    "left_ankle_pitch_joint": float(act[self.helper.idx("left_ankle_pitch_joint")]) + ankle_corr - push,
+                    "right_ankle_pitch_joint": float(act[self.helper.idx("right_ankle_pitch_joint")]) + ankle_corr - push,
+                    "left_ankle_roll_joint": roll_corr,
+                    "right_ankle_roll_joint": roll_corr,
                     "waist_pitch_joint": float(np.clip(0.12 - 0.25 * pitch_err - 0.05 * wy, -0.30, 0.35)),
                     "waist_roll_joint": float(np.clip(-0.40 * roll - 0.08 * wx, -0.25, 0.25)),
                 },

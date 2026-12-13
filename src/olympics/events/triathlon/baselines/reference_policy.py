@@ -1,6 +1,6 @@
-"""Reference baseline for Olympic Triathlon: optimized multi-discipline controller (GOLD tier).
+"""Reference baseline for Olympic Triathlon: optimized multi-discipline controller.
 
-Leg 1 (Swim): high-efficiency alternating freestyle crawl + 6-beat flutter kick + current compensation.
+Leg 1 (Swim): symmetric pull with a dolphin kick and lane feedback.
 Leg 2 (Bike): high-cadence power pedaling + deep aero tuck + cascaded counter-steering.
 Leg 3 (Run):  brisk closed-loop Raibert capture-point bipedal sprint to the Olympic finish arch.
 """
@@ -69,7 +69,7 @@ _SPRINT_PARAMS: dict[str, float] = {
 
 
 class ReferencePolicy(AthletePolicy):
-    """Optimized 3-stage multi-discipline controller (Gold tier)."""
+    """Optimized 3-stage multi-discipline controller."""
 
     name = "triathlon_reference"
 
@@ -97,6 +97,7 @@ class ReferencePolicy(AthletePolicy):
                 "right_elbow_joint": 1.40,
             },
         )
+        self._heading = 0.0
         self._run_phase = 0.0
         self._run_elapsed = 0.0
         self._run_entered = False
@@ -106,55 +107,33 @@ class ReferencePolicy(AthletePolicy):
 
     def _act_swim(self, obs: dict[str, np.ndarray]) -> np.ndarray:
         assert self.helper is not None and self._swim_base is not None
-        t = float(obs["stage_time"][0])
+        # Smooth trunk yaw across strokes before adjusting differential arm sweep.
+        t = float(obs["time"][0])
+        heading = obs["torso_xmat"].reshape(3, 3)[:, 2]
+        yaw = math.atan2(float(heading[1]), max(0.1, float(heading[0])))
+        self._heading = 0.9 * self._heading + 0.1 * yaw
+        y = float(obs["pelvis_pos"][1])
+        vy = float(obs["root_linvel"][1])
+        steer = float(np.clip(-self._heading - 0.4 * y - 0.5 * vy, -0.42, 0.42))
 
-        r_torso = obs["torso_xmat"].reshape(3, 3)
-        heading = r_torso[:, 2]
-        yaw_err = math.atan2(float(heading[1]), max(float(heading[0]), 0.1))
-        pitch_err = float(heading[2])
-        y_err = float(obs["pelvis_pos"][1])
-        current_y = float(obs["pool_current"][1])
+        # Symmetric pull with an above-water recovery and a dolphin kick.
+        phase = 2.0 * math.pi * 2.22 * t
+        kick = 2.0 * math.pi * 4.94 * t
+        c, s = math.cos(phase), math.sin(phase)
+        targets = {"waist_roll_joint": steer, "waist_pitch_joint": -0.01}
+        for side, sign in (("left", 1.0), ("right", -1.0)):
+            targets[f"{side}_shoulder_roll_joint"] = sign * (1.62 + 1.12 * c + 0.10 * s)
+            targets[f"{side}_shoulder_yaw_joint"] = sign * 2.51 * c * (1 + sign * 0.5 * steer)
+            targets[f"{side}_shoulder_pitch_joint"] = 2.24 - 0.87 * s + 0.8 * c
+            targets[f"{side}_elbow_joint"] = 0.16 if s > 0.0 else 1.30
+            targets[f"{side}_hip_pitch_joint"] = 0.17 * math.sin(kick) - 0.116
+            targets[f"{side}_knee_joint"] = 0.29 * (1.0 + math.cos(kick))
+            targets[f"{side}_ankle_pitch_joint"] = 0.45
 
-        steer = float(np.clip(-1.9 * yaw_err - 0.95 * y_err - 2.5 * current_y, -0.55, 0.55))
-        pitch_trim = float(np.clip(0.30 * pitch_err, -0.25, 0.25))
-
-        targets: dict[str, float] = {
-            "waist_roll_joint": float(np.clip(-0.75 * steer, -0.45, 0.45)),
-            "waist_pitch_joint": pitch_trim,
-        }
-
-        # High-leverage alternating freestyle crawl (2.10 Hz)
-        afreq = 2.10
-        for side, sign, phase_off in (("left", 1.0, 0.0), ("right", -1.0, 0.5)):
-            u = (afreq * t + phase_off) % 1.0
-            scale = 1.0 - max(0.0, sign * steer)
-            amp = 0.85 * scale
-            if u < 0.42:
-                a = u / 0.42
-                sr = 1.36 + amp * math.cos(math.pi * a)
-                sp = -0.22 * math.sin(math.pi * a)
-                el = 1.48
-            else:
-                a = (u - 0.42) / 0.58
-                sr = 1.36 - amp * math.cos(math.pi * a)
-                sp = 1.05 * math.sin(math.pi * a)
-                el = 1.25
-            targets[f"{side}_shoulder_roll_joint"] = sign * sr
-            targets[f"{side}_shoulder_pitch_joint"] = sp
-            targets[f"{side}_elbow_joint"] = el
-
-        # Rapid 6-beat flutter kick (4.65 Hz)
-        kfreq = 4.65
-        for side, phase_off in (("left", 0.0), ("right", math.pi)):
-            ph = 2.0 * math.pi * kfreq * t + phase_off
-            c = math.cos(ph)
-            s = math.sin(ph)
-            targets[f"{side}_hip_pitch_joint"] = 0.62 * s + 0.20 * pitch_trim
-            targets[f"{side}_knee_joint"] = max(0.0, 0.48 + 0.42 * c)
-            targets[f"{side}_ankle_pitch_joint"] = 0.50
-
-        cmd = self.helper.set_joints(self._swim_base, targets)
-        return self.helper.blend(self._swim_base, cmd, min(1.0, t / 0.25))
+        cmd = self._swim_base.copy()
+        for name, angle in targets.items():
+            cmd[self.helper.idx(name)] = angle
+        return self.helper.blend(self._swim_base, cmd, min(1.0, t / 0.30))
 
     def _act_bike(self, obs: dict[str, np.ndarray]) -> np.ndarray:
         assert self.helper is not None

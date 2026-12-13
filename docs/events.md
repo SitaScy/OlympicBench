@@ -37,9 +37,9 @@ Courses are scaled to the 1.32 m G1 (for example, the sprint is 25 m and the hur
 
 ## 19-event full Olympic program
 
-15 Summer + 4 Winter: event ids, physics and certified human records.
+15 Summer + 4 Winter: event ids, physics and historical references.
 
-| Pillar | Event ID | Event Name | Physics Paradigm | Certified Human Record |
+| Pillar | Event ID | Event Name | Physics Paradigm | Historical reference |
 | :--- | :--- | :--- | :--- | :--- |
 | **Throwing (4)** | `shot_put` | Shot Put | Rigid-body kinetic chain + throwing circle / stopboard + 34.92° sector | 23.56 m (R. Crouser) |
 | | `javelin_throw` | Javelin Throw | Angle-of-attack aerodynamics + wind + tip-first landing rule | 98.48 m (J. Zelezny) |
@@ -54,11 +54,11 @@ Courses are scaled to the 1.32 m G1 (for example, the sprint is 25 m and the hur
 | **Aquatics, Cycling & Multisport (3)** | `swimming` | 25m Freestyle | Hydrodynamic buoyancy + current + paddle/fin propulsion | 20.88 s 50m (C. McEvoy) |
 | | `cycling` | Track Cycling TT | Articulated 3D fixed-gear bike (`mjEQ_JOINT` drivetrain) + aero drag | 16.886 s 250m (L. Hoffman) |
 | | `triathlon` | Triathlon Sprint | Full 3-stage Swim → T1 → Bike → T2 → Run with split timers | 1:43:33 (A. Yee) |
-| **Winter Sports (4)** | `alpine_skiing` | Alpine Skiing Slalom | Anisotropic snow glide + edge carving (`IceSnowGlideHook`) + 5-gate slalom | 48.10 s slalom run (C. Noël) |
+| **Winter Sports (4)** | `alpine_skiing` | Alpine Skiing Slalom | Event-specific snow resistance and edge carving + 5-gate slalom | 1:44.09 across two runs (C. Noël) |
 | | `ski_jumping` | Ski Jumping | In-run acceleration + V-style aerodynamic lift/drag + landing slope | 253.5 m ski flying (S. Kraft) |
 | | `freestyle_skiing` | Freestyle Big Air | Kicker launch + 3D aerial flip/grab style judging + sloped landing | 98.00 pts FIS scale (B. Ruud) |
 | | `curling` | Olympic Curling | Low-friction ice glide + curl spin physics + guard stone collision | 99.5 pts draw shot (N. Edin) |
 | **Precision (2)** | `golf_drive` | Golf Long Drive | Full-body club swing + impact + Magnus backspin lift + fairway | 390.4 m long drive (K. Berkshire) |
-| | `shooting_pistol` | 10m Air Pistol | Whole-body stance stability + recoil impulse + ISSF 5-shot scoring | 246.5 pts 24-shot final (Jin Jong-oh) |
+| | `shooting_pistol` | 10m Air Pistol | Whole-body stance stability + recoil impulse + enlarged simulation scoring zones | No direct comparison |
 
 Men's and women's World Records, Olympic Records, the latest Olympic Gold and the course-equivalent marks: [HUMAN_RECORDS.md](HUMAN_RECORDS.md). Recorded replays across all 19 events: [replays.md](replays.md) · [olympicbench.com/watch](https://olympicbench.com/watch/).

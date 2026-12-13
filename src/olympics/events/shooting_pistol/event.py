@@ -26,7 +26,7 @@ FIRING_LINE_X = 0.35  # Foot-over-line foul threshold (m)
 FALL_TORSO_Z = 0.38  # Torso fall foul threshold (m)
 TWO_HAND_MIN_DIST = 0.145  # Minimum one-handed separation from left palm to right wrist/pistol (m)
 
-# ISSF-proportioned scoring rings (G1-adapted angular scale at 10 m)
+# Enlarged simulation scoring zones. Results are not comparable to ISSF scores.
 # Inward-gauged decimal rings: 10.9 at dead center down to 1.0 at 10 * RING_WIDTH_M, 0.0 outside.
 RING_WIDTH_M = 0.025  # 25 mm per ring -> outer ring radius 0.25 m, bullseye (7-10) radius 0.10 m
 TARGET_BOARD_HALF = 0.32  # 0.64 m x 0.64 m target card
@@ -101,7 +101,6 @@ class ShootingPistolEvent(BaseOlympicEvent):
         max_episode_seconds=10.0,
         control_dt=0.02,
         physics_dt=0.002,
-        n_attempts=5,
         nominal_seed=0,
         eval_seeds=(0, 101, 202, 303, 404),
         bronze_threshold=22.0,
@@ -747,7 +746,11 @@ class ShootingPistolEvent(BaseOlympicEvent):
         obs["cooldown_remaining"] = np.array([cooldown_rem], dtype=np.float64)
         obs["total_score"] = np.array([total_score], dtype=np.float64)
         obs["last_shot_score"] = np.array([last_score], dtype=np.float64)
-        obs["last_shot_offset_yz"] = self._last_shot_offset_yz.copy()
+        # The simulated scoreboard has no location feedback outside its square.
+        on_board = bool(np.all(np.abs(self._last_shot_offset_yz) <= TARGET_BOARD_HALF))
+        obs["last_shot_offset_yz"] = (
+            self._last_shot_offset_yz.copy() if on_board else np.zeros(2)
+        )
         return obs
 
     def is_terminated(self, model: mujoco.MjModel, data: mujoco.MjData) -> bool:

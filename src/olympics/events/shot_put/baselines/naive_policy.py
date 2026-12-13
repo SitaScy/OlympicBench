@@ -40,7 +40,7 @@ class NaivePolicy(AthletePolicy):
         fwd = self.helper.set_joints(
             base,
             {
-                "waist_yaw_joint": -0.10,
+                "waist_yaw_joint": 0.35,
                 "right_shoulder_pitch_joint": -1.65,
                 "right_shoulder_roll_joint": -0.32,
                 "right_elbow_joint": -0.45,
@@ -52,8 +52,7 @@ class NaivePolicy(AthletePolicy):
             act[self.release_idx] = 0.0
         elif not self._released and t < 0.90:
             act = fwd.copy()
-            v = obs["shot_vel"]
-            if (t >= 0.56 and v[0] > 2.2 and v[2] > 1.4 and abs(v[1]) < 0.9) or t >= 0.64:
+            if t >= 0.62:
                 self._released = True
                 act[self.release_idx] = 1.0
             else:

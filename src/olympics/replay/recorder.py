@@ -12,6 +12,7 @@ from typing import Any
 
 import numpy as np
 
+from olympics import __version__
 from olympics.core.base_event import AttemptResult, BaseOlympicEvent
 from olympics.core.scoring import compute_medal, compute_normalized_score
 from olympics.replay.annotations import annotate
@@ -46,7 +47,12 @@ def result_block(event: BaseOlympicEvent, result: AttemptResult) -> dict[str, An
         "valid": valid,
         "raw_score": raw,
         "medal": compute_medal(raw, meta, valid),
-        "normalized_score": round(compute_normalized_score(raw, meta, valid), 2),
+        "normalized_score": round(
+            compute_normalized_score(
+                raw, meta, valid, result.partial_progress if result.integrity_ok else 0.0
+            ),
+            2,
+        ),
         "fouls": [{"t": float(f.time), "code": f.code, "message": f.message} for f in result.fouls],
         "metrics": dict(result.metrics),
         "duration_s": float(result.duration_s),
@@ -101,6 +107,8 @@ class TrajectoryRecorder:
         header: dict[str, Any] = {
             "format": FORMAT_NAME,
             "version": VERSION,
+            "benchmark_version": __version__,
+            "scoring_revision": "course-anchors-v2",
             "event": {
                 "id": meta.event_id,
                 "name": meta.name,

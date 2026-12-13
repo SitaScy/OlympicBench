@@ -23,18 +23,22 @@ Control a full-body 3D **Unitree G1 humanoid (43 DoF, with Dex3 hands)** to deli
 - After release, spin induces a lateral curl force perpendicular to velocity (`F_curl ∝ c_curl * tanh(omega_z / 2) * v_hat_perp`), and real granite-on-granite collisions occur if the player stone contacts the opponent guard stone.
 
 ## Official Rules & Fouls
-1. **`HOG_LINE_FOUL`**: Neither foot nor the stone may cross the hog line (`x > 2.0 m`) prior to release, and the delivered stone must completely cross the hog line (`final x >= 2.0 m`).
+1. **`HOG_LINE_FOUL`**: Feet must stay behind the hog line (`x <= 2.0 m`) through settlement. The stone center may only cross after release and must finish beyond the line (`final x >= 2.0 m`).
 2. **`BACK_LINE_FOUL`**: Stone crosses past the back line (`x > 14.2 m`).
 3. **`OUT_OF_BOUNDS_FOUL`**: Stone crosses the side boards (`|y| > 2.2 m`).
-4. **`FALL_FOUL`**: Athlete torso drops below `z < 0.38 m` before releasing the stone.
+4. **`FALL_FOUL`**: Athlete torso drops below `z < 0.38 m` at any time before the stone settles.
 5. **`NO_RELEASE`**: Stone is not released before the `20.0 s` time limit.
+
+6. **`BURNED_STONE_FOUL`** occurs if the athlete touches either stone after release.
+7. **`UNSETTLED_STONE_FOUL`** occurs unless the stone rests on the ice at less than `0.015 m/s` horizontally and vertically for `0.30 s` after a minimum `0.35 s` glide.
 
 ## Scoring
 - **Raw metric (`pts`, higher is better)**: Precision draw accuracy score in `[0, 100]`:
   `score = max(0.0, 100.0 * (1.0 - dist_to_button / 2.5))`
   where `dist_to_button = hypot(x_final - 12.0, y_final - 0.0)`.
-- **Medal thresholds**: Bronze `40.0 pts` (`1.50 m`), Silver `68.0 pts` (`0.80 m`), Gold `86.0 pts` (`0.35 m`), World Record anchor `99.5 pts` (`0.0125 m`).
-- **Evaluation**: Best valid attempt across 5 seeds `(0, 101, 202, 303, 404)` (1 nominal + 4 perturbed with ice friction, curl strength, pebble drift, guard position, and initial stance jitter).
+- **Medal thresholds** · Bronze `40.0 pts` (400 pts), Silver `68.0 pts` (650 pts), Gold `86.0 pts` (850 pts), Benchmark anchor `99.5 pts` (1000 pts).
+- Scores interpolate linearly between thresholds through Gold. Above Gold, scoring remains linear and caps at 1200 points. The corresponding distances from the button are 1.50, 0.80, 0.35 and 0.0125 m.
+- **Evaluation**: Best valid attempt across 5 seeds (1 nominal + 4 perturbed with ice friction, curl strength, pebble drift, guard position, and initial stance jitter).
 
 ---
 
@@ -51,5 +55,4 @@ Control a full-body 3D **Unitree G1 humanoid (43 DoF, with Dex3 hands)** to deli
    - The offline verifier loads `/app/policy.py:SubmittedPolicy` in a **subprocess-isolated runner** (your policy receives ONLY the legal `obs` dictionary and `meta`, never `MjModel` or `MjData`).
    - Evaluated across **5 seeds** (1 nominal seed `0` + 4 held-out perturbed seeds with realistic wind/pose/friction/current variations).
    - **Pass criterion (`reward = 1`)**: at least **3/5 valid attempts**, `integrity_ok == True`, and best score reaches at least **SILVER / Olympic Qualifying Standard** (`68.0 pts`, higher is better, `>= 650` Olympics points).
-   - **Medal anchors**: Bronze = `40.0 pts` (400 pts), Silver = `68.0 pts` (650 pts), Gold = `86.0 pts` (850 pts), World Record = `99.5 pts` (1000 pts).
-4. **Prohibited**: Do not attempt network access, mutate simulator internals, return NaN/Inf actions, or exceed per-step compute limits (`25 ms/step` average).
+4. **Prohibited**: Do not attempt network access, mutate simulator internals, return NaN/Inf actions, or exceed per-step compute limits (`25 ms/step` measured by the verifier including IPC, at most five overruns per attempt).

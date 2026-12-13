@@ -7,7 +7,7 @@
 
 <h3>OlympicBench: Can Agents Win Olympic Events?</h3>
 
-19 Olympic events for a simulated Unitree G1 humanoid. Coding agents write the controller;<br>every mark is calibrated against certified human world records.
+19 Olympic events for a simulated Unitree G1 humanoid. Coding agents write the controller;<br>scores use event-specific targets.
 
 <p>
 <a href="https://olympicbench.com"><img alt="Website: olympicbench.com" src="https://img.shields.io/badge/website-olympicbench.com-005EFF"></a>
@@ -26,9 +26,11 @@
 <br><sub>100m sprint in the broadcast replay viewer · <a href="https://olympicbench.com/watch/">open the viewer</a> · <a href="docs/replays.md">all 5 models&rsquo; replays</a></sub>
 </p>
 
-OlympicBench (`v1.3.0`) is a 3D full-body humanoid physics benchmark for coding agents on MuJoCo and the 43-DoF Unitree G1. Agents write a Python controller (`SubmittedPolicy`) for each of the 19 events (15 Summer + 4 Winter), packaged as [Harbor tasks](docs/harbor.md), graded over 5 seeds, and scored against human world records (1000 pts). See [how a task works](docs/tasks.md) and the [19 events](docs/events.md).
+OlympicBench (`1.4.0.dev0`, unpublished) is a 3D full-body humanoid physics benchmark for coding agents on MuJoCo and the 43-DoF Unitree G1. Agents write a Python controller (`SubmittedPolicy`) for each of the 19 events (15 Summer + 4 Winter), packaged as [Harbor tasks](docs/harbor.md), graded over 5 seeds, and scored against course targets (1000 pts). See [how a task works](docs/tasks.md) and the [19 events](docs/events.md).
 
 ## Leaderboard
+
+> **Historical v1 results.** The table and 80 bundled replays predate this development scoring revision. A v1 WR means a benchmark target. The published Hub and PyPI commands run released software. For this checkout, use `pip install -e .` and the [local calibration](docs/SCORING.md). See the [replay audit](docs/leaderboard.md).
 
 Frontier coding agents wrote a controller for each of the 13 v1 events and were graded over 5 seeds (pass: 650+ pts & ≥3/5 valid seeds). **Elo (0–100%)** is the Bradley-Terry win rate vs. a 1500-Elo field average ([formula & per-event scores](docs/leaderboard.md)).
 
@@ -65,7 +67,7 @@ To grade your own `SubmittedPolicy`, run `olympics eval --event long_jump --poli
 
 ## Scoring
 
-Raw marks (metres, seconds or points) map linearly between medal anchors: 400 Bronze, 650 Silver, 850 Gold, and 1000 at the world-record anchor (extrapolating up to 1200). Each event scores its best valid attempt across 5 seeds and passes (`reward = 1`) at 650+ points with ≥3/5 valid seeds and zero integrity violations. Full rules: [docs/scoring-rules.md](docs/scoring-rules.md); 19-event calibration vs. human records: [docs/SCORING.md](docs/SCORING.md).
+Bronze earns 400 points, Silver 650, Gold 850 and the course target 1000, with a cap of 1200. A valid timed finish earns at least 351. Above Gold, long intervals use a logarithmic curve. Each event scores its best valid attempt across 5 seeds and passes (`reward = 1`) at 650+ points with ≥3/5 valid seeds and zero integrity violations. Full rules: [docs/scoring-rules.md](docs/scoring-rules.md); 19-event calibration vs. human records: [docs/SCORING.md](docs/SCORING.md).
 
 ## Watch replays
 

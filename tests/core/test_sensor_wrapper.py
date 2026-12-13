@@ -107,6 +107,7 @@ def test_causal_observation_latency_and_mutation_safety() -> None:
         dt = float(meta["control_dt"])
         assert abs(float(obs["time"][0]) - 0.0) < 1e-9
 
+        initial = obs["joint_pos"].copy()
         # Mutate returned obs in-place to prove internal ring buffer is isolated
         obs["joint_pos"][:] = 999.0
 
@@ -115,10 +116,13 @@ def test_causal_observation_latency_and_mutation_safety() -> None:
         for step_idx in range(1, 7):
             step_obs, _, _ = ev.step(zero_act)
             assert float(np.max(np.abs(step_obs["joint_pos"]))) < 50.0
+            if step_idx <= 3:
+                np.testing.assert_array_equal(step_obs["joint_pos"], initial)
+            else:
+                assert not np.array_equal(step_obs["joint_pos"], initial)
             observed_times.append(float(step_obs["time"][0]))
 
-        # With delay=3: steps 0,1,2,3 observe t=0.0; step 4->1*dt, step 5->2*dt, step 6->3*dt
-        expected = [0.0, 0.0, 0.0, 0.0, dt, 2.0 * dt, 3.0 * dt]
+        expected = np.arange(7) * dt
         np.testing.assert_allclose(observed_times, expected, atol=1e-6)
     finally:
         ev.close()

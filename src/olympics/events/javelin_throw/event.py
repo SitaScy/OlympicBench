@@ -7,12 +7,14 @@ import math
 import mujoco
 import numpy as np
 
+from olympics.core.athletics import ground_contacts
 from olympics.core.base_event import AttemptResult, BaseOlympicEvent, EventMeta
 from olympics.core.physics_hooks import (
     GripWeldHook,
     ProjectileAeroHook,
     WindField,
     add_weld_equality,
+    body_velocity,
 )
 from olympics.core.robot_loader import (
     G1_NU,
@@ -43,6 +45,10 @@ START_X = -0.60
 MIN_NOSE_DOWN_PITCH_RAD = math.radians(2.0)
 
 
+def _distance_from_arc(pos: np.ndarray) -> float:
+    return math.hypot(pos[0] + THROWING_ARC_RADIUS, pos[1]) - THROWING_ARC_RADIUS
+
+
 class JavelinThrowEvent(BaseOlympicEvent):
     META = EventMeta(
         event_id="javelin_throw",
@@ -53,13 +59,12 @@ class JavelinThrowEvent(BaseOlympicEvent):
         max_episode_seconds=7.0,
         control_dt=0.02,
         physics_dt=0.002,
-        n_attempts=3,
         nominal_seed=0,
         eval_seeds=(0, 101, 202, 303, 404),
         bronze_threshold=1.6,
         silver_threshold=3.2,
         gold_threshold=4.6,
-        world_record_anchor=25.0,
+        world_record_anchor=98.48,
         description=(
             "Full-body 3D Unitree G1 (43 DoF) javelin throw from a 6 m runway with "
             "curved throwing-arc foul detection, angle-of-attack aerodynamics & wind, "
@@ -230,6 +235,8 @@ class JavelinThrowEvent(BaseOlympicEvent):
             g.rgba = rgba
             g.friction = [0.85, 0.005, 0.001]
             # Collides cleanly with stadium_floor (contype=5), never self-collides with G1 (1,1)
+            g.priority = 1
+            g.solref = [0.005, 1.0]
             g.contype = 0
             g.conaffinity = 4
 
@@ -322,7 +329,7 @@ class JavelinThrowEvent(BaseOlympicEvent):
         is_released = self.grip.update(model, data, self._release_cmd)
         if is_released and not was_released:
             jbid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "javelin")
-            self.release_speed = float(np.linalg.norm(data.cvel[jbid, 3:6]))
+            self.release_speed = float(np.linalg.norm(body_velocity(model, data, jbid, origin=True)[3:]))
             axis = data.xmat[jbid].reshape(3, 3)[:, 0]
             self.release_pitch_deg = math.degrees(math.asin(float(np.clip(axis[2], -1.0, 1.0))))
 
@@ -334,49 +341,19 @@ class JavelinThrowEvent(BaseOlympicEvent):
         tail_sid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_SITE, "javelin_tail_site")
         self.max_javelin_height = max(self.max_javelin_height, float(data.xpos[jbid, 2]))
 
-        # Check FOUL_LINE before release or within 0.6s post-release stability window
-        check_foul = (not self.grip.released) or (
+        # Monitor all support points through touchdown and the minimum stability window.
+        if self.impact_time is None or (
             self.grip.release_time is not None
-            and (data.time - self.grip.release_time) <= POST_RELEASE_STABILITY_S
-        )
-        if check_foul:
-            for site_name in ("left_foot", "right_foot"):
-                sid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_SITE, site_name)
-                if sid >= 0:
-                    fpos = data.site_xpos[sid]
-                    if fpos[2] < 0.08 and fpos[0] > FOUL_LINE_TOL_X:
-                        self.record_foul(
-                            "FOUL_LINE",
-                            f"{site_name} touched beyond foul line at x={fpos[0]:.3f} m",
-                        )
-
-            for site_name in ("head_top", "left_palm", "right_palm"):
-                sid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_SITE, site_name)
-                if sid >= 0:
-                    spos = data.site_xpos[sid]
-                    if spos[2] < 0.12 and spos[0] > FOUL_LINE_TOL_X:
-                        self.record_foul(
-                            "FOUL_LINE",
-                            f"{site_name} touched ground beyond foul line at x={spos[0]:.3f} m",
-                        )
-
-            torso_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "torso_link")
-            if torso_id >= 0:
-                tpos = data.xpos[torso_id]
-                if tpos[2] < 0.45 and tpos[0] > FOUL_LINE_TOL_X:
-                    self.record_foul(
-                        "FOUL_LINE",
-                        f"Fallen torso crossed foul line at x={tpos[0]:.3f} m",
-                    )
-
-            pelvis_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "pelvis")
-            if pelvis_id >= 0:
-                ppos = data.xpos[pelvis_id]
-                if ppos[2] < 0.35 and ppos[0] > FOUL_LINE_TOL_X:
-                    self.record_foul(
-                        "FOUL_LINE",
-                        f"Fallen pelvis crossed foul line at x={ppos[0]:.3f} m",
-                    )
+            and data.time - self.grip.release_time < POST_RELEASE_STABILITY_S
+        ):
+            for body, _, pos in ground_contacts(model, data):
+                if (
+                    abs(pos[1]) > RUNWAY_WIDTH / 2
+                    or pos[0] < RUNWAY_START_X
+                    or _distance_from_arc(pos) > FOUL_LINE_TOL_X
+                ):
+                    self.record_foul("FOUL_LINE", f"{body} touched outside the runway at {pos[:2]}")
+                    break
 
         # Detect first ground contact of javelin after release
         if self.grip.released and self.impact_pos is None:
@@ -420,7 +397,7 @@ class JavelinThrowEvent(BaseOlympicEvent):
         tip_sid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_SITE, "javelin_tip_site")
         tail_sid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_SITE, "javelin_tail_site")
         obs["javelin_pos"] = data.xpos[jbid].copy()
-        obs["javelin_vel"] = data.cvel[jbid, 3:6].copy()
+        obs["javelin_vel"] = body_velocity(model, data, jbid, origin=True)[3:]
         obs["javelin_quat"] = data.xquat[jbid].copy()
         obs["javelin_axis"] = data.xmat[jbid].reshape(3, 3)[:, 0].copy()
         obs["javelin_tip_pos"] = data.site_xpos[tip_sid].copy()
@@ -441,7 +418,7 @@ class JavelinThrowEvent(BaseOlympicEvent):
     def get_hud_lines(self) -> list[str]:
         status = "RELEASED" if self.grip.released else "HOLDING"
         if self.impact_pos is not None:
-            dist = max(0.0, float(self.impact_pos[0]))
+            dist = max(0.0, _distance_from_arc(self.impact_pos))
             p_str = f"{self.impact_pitch_deg:.1f}deg" if self.impact_pitch_deg is not None else "n/a"
             return [
                 f"state={status} | mark={dist:.2f} m | v_rel={self.release_speed:.2f} m/s | pitch={p_str}"
@@ -453,8 +430,10 @@ class JavelinThrowEvent(BaseOlympicEvent):
             self.record_foul("NO_RELEASE", "Javelin was never released before time limit")
         elif self.impact_pos is None:
             self.record_foul("NO_IMPACT", "Javelin did not land before time limit")
+        elif self.grip.release_time is None or data.time - self.grip.release_time < POST_RELEASE_STABILITY_S:
+            self.record_foul("UNSTABLE_RELEASE", "Attempt ended before the stability window elapsed")
 
-        raw_dist = max(0.0, float(self.impact_pos[0])) if self.impact_pos is not None else 0.0
+        raw_dist = max(0.0, _distance_from_arc(self.impact_pos)) if self.impact_pos is not None else 0.0
         valid = (not self.has_foul()) and (self.impact_pos is not None) and raw_dist > 0.0
         return AttemptResult(
             event_id=self.META.event_id,

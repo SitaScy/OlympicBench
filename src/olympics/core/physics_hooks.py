@@ -9,6 +9,16 @@ import mujoco
 import numpy as np
 
 
+def body_velocity(
+    model: mujoco.MjModel, data: mujoco.MjData, bid: int, *, origin: bool = False
+) -> np.ndarray:
+    """World [angular, linear] velocity at xipos (COM), or xpos for origin=True."""
+    velocity = np.empty(6)
+    kind = mujoco.mjtObj.mjOBJ_XBODY if origin else mujoco.mjtObj.mjOBJ_BODY
+    mujoco.mj_objectVelocity(model, data, kind, bid, velocity, 0)
+    return velocity
+
+
 class WindField:
     """Deterministic 3D wind vector w(t) = base + gust * sin(2*pi*freq*t + phase)."""
 
@@ -64,6 +74,7 @@ class ProjectileAeroHook:
         spin_lift_coeff: float = 0.0,
         air_density: float = 1.225,
         wind: WindField | None = None,
+        spin_radius: float | None = None,
     ) -> None:
         self.body_name = body_name
         axis = np.asarray(body_axis_local, dtype=np.float64)
@@ -74,6 +85,7 @@ class ProjectileAeroHook:
         self.cl_alpha = cl_alpha
         self.cm_alpha = cm_alpha
         self.spin_lift_coeff = spin_lift_coeff
+        self.spin_radius = math.sqrt(ref_area / math.pi) if spin_radius is None else spin_radius
         self.air_density = air_density
         self.wind = wind or WindField()
 
@@ -84,9 +96,7 @@ class ProjectileAeroHook:
         if bid < 0:
             return
 
-        # Body world linear velocity and angular velocity from cvel ([rot(3), lin(3)])
-        omega = data.cvel[bid, 0:3]
-        vel = data.cvel[bid, 3:6]
+        omega, vel = body_velocity(model, data, bid).reshape(2, 3)
         v_rel = vel - self.wind.sample(float(data.time))
         speed = float(np.linalg.norm(v_rel))
         if speed < 1e-3:
@@ -119,7 +129,12 @@ class ProjectileAeroHook:
         # Optional Magnus / spin-induced lift
         f_magnus = np.zeros(3)
         if self.spin_lift_coeff > 0.0:
-            f_magnus = self.spin_lift_coeff * self.air_density * self.ref_area * np.cross(omega, v_rel)
+            # Dimensionless lift slope versus transverse spin ratio R*omega/speed.
+            spin = np.cross(omega, v_hat)
+            transverse = float(np.linalg.norm(spin))
+            if transverse > 0:
+                cl_spin = min(0.35, self.spin_lift_coeff * self.spin_radius * transverse / speed)
+                f_magnus = q_dyn * cl_spin * (spin / transverse)
 
         # Weathercock / pitching restoring torque
         pitch_axis = np.cross(v_hat, axis_world)
@@ -130,7 +145,7 @@ class ProjectileAeroHook:
 
 
 class HydrodynamicsHook:
-    """Buoyancy + anisotropic quadratic drag/propulsion model for Swimming & Triathlon.
+    """Buoyancy + isotropic quadratic drag model for Swimming & Triathlon.
 
     Applies physically grounded per-body buoyancy below `water_z` and quadratic
     drag proportional to limb surface area & velocity, so arm strokes and leg kicks
@@ -157,69 +172,37 @@ class HydrodynamicsHook:
         self.angular_damping = float(angular_damping)
         self.current_vec = np.asarray(current_vec, dtype=np.float64)
 
-        # Effective cross-section & drag coefficients by body keyword
-        # Hands/forearms/feet get higher paddle drag so strokes propel strongly.
-        self._body_drag_table: dict[str, tuple[float, float]] = {
-            "wrist": (0.024, 1.35),
-            "hand": (0.012, 1.45),
-            "elbow": (0.022, 1.15),
-            "ankle": (0.030, 1.35),
-            "knee": (0.028, 1.05),
-            "torso": (0.085, 0.65),
-            "pelvis": (0.060, 0.70),
-        }
-
-    def _drag_params(self, name: str) -> tuple[float, float]:
-        for kw, params in self._body_drag_table.items():
-            if kw in name:
-                return params
-        return (0.016, 0.90)
+    def submersion(self, height: float) -> float:
+        return min(1.0, max(0.0, (self.water_z - height + 0.06) / 0.12))
 
     def apply(self, model: mujoco.MjModel, data: mujoco.MjData) -> None:
-        g = abs(float(model.opt.gravity[2]))
-        x_lo, x_hi = self.water_x_range
-        y_lo, y_hi = self.water_y_range
-
-        for bid in range(1, model.nbody):
-            mass = float(model.body_mass[bid])
-            if mass <= 1e-6:
-                continue
-            pos = data.xipos[bid]
-            if not (x_lo <= pos[0] <= x_hi and y_lo <= pos[1] <= y_hi):
-                continue
-
-            depth = self.water_z - float(pos[2])
-            if depth <= -0.06:
-                continue
-
-            # Smooth submersion fraction in [0, 1] across a 12 cm surface band
-            submersion = float(np.clip((depth + 0.06) / 0.12, 0.0, 1.0))
-
-            # Buoyancy (slightly higher on torso/pelvis to mimic lung buoyancy)
-            bname = mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_BODY, bid) or ""
-            b_mult = self.buoyancy_ratio * (1.12 if ("torso" in bname or "pelvis" in bname) else 0.95)
-            f_buoy = np.array([0.0, 0.0, submersion * mass * g * b_mult], dtype=np.float64)
-
-            # Velocity relative to water current
-            omega = data.cvel[bid, 0:3]
-            vel = data.cvel[bid, 3:6]
-            v_rel = vel - self.current_vec
-            speed = float(np.linalg.norm(v_rel))
-
-            area, cd = self._drag_params(bname)
-            f_quad = -0.5 * self.water_density * cd * area * submersion * speed * v_rel
-            f_lin = -self.linear_damping * submersion * mass * v_rel
-            # Clamp single-body fluid force to prevent numerical blowup
-            f_drag = f_quad + f_lin
-            f_norm = float(np.linalg.norm(f_drag))
-            max_f = 400.0 * max(mass, 0.25)
-            if f_norm > max_f:
-                f_drag = f_drag * (max_f / f_norm)
-
-            tau_drag = -self.angular_damping * submersion * max(mass, 0.1) * omega
-
-            data.xfrc_applied[bid, 0:3] += f_buoy + f_drag
-            data.xfrc_applied[bid, 3:6] += tau_drag
+        # Displaced volume follows link mass. A uniform buoyancy ratio prevents
+        # a second torso multiplier from lifting the trunk out of the water.
+        pos = data.xipos
+        x0, x1 = self.water_x_range
+        y0, y1 = self.water_y_range
+        wet = np.flatnonzero(
+            (model.body_mass > 1e-6) & (pos[:, 2] < self.water_z + 0.06)
+            & (pos[:, 0] >= x0) & (pos[:, 0] <= x1)
+            & (pos[:, 1] >= y0) & (pos[:, 1] <= y1)
+        )
+        if not len(wet):
+            return
+        fraction = np.clip((self.water_z - pos[wet, 2] + 0.06) / 0.12, 0.0, 1.0)
+        mass = model.body_mass[wet]
+        motion = np.array([body_velocity(model, data, int(bid)) for bid in wet])
+        vel = motion[:, 3:] - self.current_vec
+        speed = np.linalg.norm(vel, axis=1)
+        # Base skin friction only. Estimate wetted area from equivalent-volume
+        # spheres. Pressure drag on paddles and hull is handled separately.
+        volume = mass * self.buoyancy_ratio / self.water_density
+        area = np.cbrt(36.0 * math.pi * volume**2)
+        drag = 0.5 * self.water_density * 0.005 * area * speed + self.linear_damping * mass
+        drag = np.minimum(drag, 400.0 * np.maximum(mass, 0.25) / np.maximum(speed, 1e-6))
+        data.xfrc_applied[wet, :3] -= (fraction * drag)[:, None] * vel
+        data.xfrc_applied[wet, 2] += fraction * mass * abs(model.opt.gravity[2]) * self.buoyancy_ratio
+        damp = fraction * self.angular_damping * np.maximum(mass, 0.1)
+        data.xfrc_applied[wet, 3:] -= damp[:, None] * motion[:, :3]
 
 
 class IceSnowGlideHook:

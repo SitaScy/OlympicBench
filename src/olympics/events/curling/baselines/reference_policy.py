@@ -123,4 +123,12 @@ class ReferencePolicy(AthletePolicy):
 
         act = self._base.copy()
         act[self.release_idx] = 1.0
+        if obs["released"][0] > 0.5:
+            # Recover pitch after the push and stay balanced through settlement.
+            w, x, y, z = obs["root_quat"]
+            sin_pitch = 2 * (w * y - x * z)
+            rate = obs["root_angvel"][1]
+            trim = np.clip(0.5 * sin_pitch + 0.1 * rate, -0.08, 0.08)
+            for side in ("left", "right"):
+                act[self.helper.idx(f"{side}_ankle_pitch_joint")] = trim
         return act

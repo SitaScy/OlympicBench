@@ -5,21 +5,28 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import sys
+from concurrent.futures import ProcessPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import imageio.v2 as imageio
+import mujoco
 import numpy as np
 from PIL import Image, ImageDraw
 
+from olympics import __version__
 from olympics.core.human_records import (
     compare_agent_to_human,
     export_human_records_dict,
 )
 from olympics.core.registry import discover_events
-from olympics.core.runner import evaluate_event
+from olympics.core.runner import evaluate_event, load_policy_from_spec, run_attempt
+from olympics.core.scoring import aggregate_event_attempts, compute_normalized_score
+from olympics.replay.format import write_olyr
+from olympics.replay.recorder import TrajectoryRecorder
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DECATHLON_IDS = {
@@ -96,14 +103,14 @@ def stitch_highlight_reel(
 
 def render_scoring_markdown(rows: list[dict[str, Any]], totals: dict[str, Any]) -> str:
     lines = [
-        "# OlympicBench — Scoring & Calibration Report (v1.3.0)",
+        "# OlympicBench — Development calibration",
         "",
-        f"Generated: `{datetime.now(UTC).strftime('%Y-%m-%d %H:%M:%SZ')}`  ",
-        f"Total registered events: **{len(rows)}** (Unitree G1 43-DoF full-body humanoid, 5 seeds per event, v1.3.0 integrity guard + CoT telemetry + DNF progress scoring).",
+        f"Generated: `{datetime.now(UTC).strftime('%Y-%m-%d %H:%M:%SZ')}`",
+        f"Total registered events: **{len(rows)}** (Unitree G1 43-DoF full-body humanoid, 5 seeds per event, standard mode, local in-process runs, public seeds).",
         "",
-        "## Per-Event 3-Tier Baseline Results vs. Certified Human Records",
+        "## Per-Event 3-Tier Baseline Results vs. Historical Reference Marks",
         "",
-        "| Event ID (Course Scale) | Category | Unit | Null | Naive (Pts / Medal) | Reference (Best / Mean±Std / CoT / Medal) | Certified Human WR (OR) | Ref vs Human WR (Raw / Stature-Norm) |",
+        "| Event ID (Course Scale) | Category | Unit | Null | Naive (Pts / Medal) | Reference (Best / Mean±Std / CoT / Medal) | Historical mark (OR) | Course index (Raw / Stature-Norm) |",
         "| :--- | :--- | :---: | :---: | :--- | :--- | :--- | :---: |",
     ]
     for r in rows:
@@ -116,7 +123,9 @@ def render_scoring_markdown(rows: list[dict[str, Any]], totals: dict[str, Any]) 
         ref_d = r["reference"]
         m_raw = ref_d.get("mean_raw")
         s_raw = ref_d.get("std_raw")
-        ms_str = f", μ={m_raw:.2f}±{s_raw:.2f}{u}" if (m_raw is not None and s_raw is not None) else ""
+        ms_str = (
+            f", μ={m_raw:.2f}±{s_raw:.2f}{u}" if (m_raw is not None and s_raw is not None) else ""
+        )
         cot = ref_d.get("mean_cot")
         cot_str = f", CoT={cot:.2f}" if cot is not None else ""
         rf = (
@@ -126,13 +135,23 @@ def render_scoring_markdown(rows: list[dict[str, Any]], totals: dict[str, Any]) 
         hcmp = r.get("human_comparison", {})
         scale_lbl = hcmp.get("scaled_course_label") or r["name"]
         h_str = f"{hcmp.get('human_wr_display', '—')} *(OR: {hcmp.get('human_or_display', '—')})*"
-        pct_str = f"{hcmp.get('pct_of_human_wr', 0.0):.1f}% / {hcmp.get('stature_scaled_pct', 0.0):.1f}%"
-        lines.append(f"| `{r['event_id']}` *{scale_lbl}* | {r['category']} | {u} | {nu} | {na} | {rf} | {h_str} | {pct_str} |")
+        pct_str = (
+            f"{hcmp.get('pct_of_human_wr', 0.0):.1f}% / {hcmp.get('stature_scaled_pct', 0.0):.1f}%"
+        )
+        if not hcmp["comparable"]:
+            h_str = pct_str = "Simulation rubric only"
+        elif not ref_d["valid"]:
+            pct_str = "—"
+        lines.append(
+            f"| `{r['event_id']}` *{scale_lbl}* | {r['category']} | {u} | {nu} | {na} | {rf} | {h_str} | {pct_str} |"
+        )
 
     lines.extend(
         [
             "",
             "## Aggregate All-Around & Decathlon Totals",
+            "",
+            "These are sums of best scores, including below-pass scores. The archived v1 leaderboard used passed events only. See the manifest for separate pass counts, passed totals, individual seeds and population standard deviations.",
             "",
             f"| Tier | 10-Event Athletics Decathlon Pts | {len(rows)}-Event Full Olympics All-Around Pts |",
             "| :--- | :---: | :---: |",
@@ -150,6 +169,8 @@ def render_html_leaderboard(rows: list[dict[str, Any]], totals: dict[str, Any]) 
     for r in rows:
         u = r["unit"]
         hcmp = r.get("human_comparison", {})
+        if not hcmp["comparable"] or not r["reference"]["valid"]:
+            hcmp = {}
         table_rows.append(
             f"<tr>"
             f"<td><code>{r['event_id']}</code></td>"
@@ -158,15 +179,19 @@ def render_html_leaderboard(rows: list[dict[str, Any]], totals: dict[str, Any]) 
             f"<td>{r['naive']['best']:.2f} {u} ({r['naive']['pts']:.0f} pts, {r['naive']['medal']})</td>"
             f"<td><b>{r['reference']['best']:.2f} {u}</b> (<b>{r['reference']['pts']:.0f} pts</b>, {r['reference']['medal']})</td>"
             f"<td>{hcmp.get('human_wr_display', '—')}<br/><small style='color:#64748b'>{hcmp.get('human_wr_athlete', '')}</small></td>"
-            f"<td>{hcmp.get('pct_of_human_wr', 0.0):.1f}% raw / <b>{hcmp.get('stature_scaled_pct', 0.0):.1f}%</b> scaled</td>"
-            f"</tr>"
+            + (
+                f"<td>{hcmp.get('pct_of_human_wr', 0.0):.1f}% raw / <b>{hcmp.get('stature_scaled_pct', 0.0):.1f}%</b> scaled</td>"
+                if hcmp
+                else "<td>—</td>"
+            )
+            + "</tr>"
         )
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="color-scheme" content="light" />
-<title>OlympicBench v1.3.0 Leaderboard</title>
+<title>OlympicBench development Leaderboard</title>
 <style>
   body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #f8fafc; color: #0f172a; margin: 32px; }}
   h1 {{ color: #0f172a; margin-bottom: 4px; }}
@@ -182,17 +207,17 @@ def render_html_leaderboard(rows: list[dict[str, Any]], totals: dict[str, Any]) 
 </style>
 </head>
 <body>
-  <h1>OlympicBench v1.3.0 — 3D Full-Body Humanoid Leaderboard</h1>
+  <h1>OlympicBench development — 3D Full-Body Humanoid Leaderboard</h1>
   <div class="sub">MuJoCo + Unitree G1 (43 DoF with Dex3 Hands) &bull; {len(rows)} Olympic Events &bull; 5 Evaluation Seeds</div>
   <div class="cards">
-    <div class="card"><div class="label">NullPolicy (All-Around)</div><div class="val">{totals['all']['null']:.1f} pts</div></div>
-    <div class="card"><div class="label">NaivePolicy (All-Around)</div><div class="val">{totals['all']['naive']:.1f} pts</div></div>
-    <div class="card"><div class="label">ReferencePolicy (All-Around)</div><div class="val">{totals['all']['reference']:.1f} pts</div></div>
-    <div class="card"><div class="label">ReferencePolicy (Decathlon 10)</div><div class="val">{totals['decathlon']['reference']:.1f} pts</div></div>
+    <div class="card"><div class="label">NullPolicy (All-Around)</div><div class="val">{totals["all"]["null"]:.1f} pts</div></div>
+    <div class="card"><div class="label">NaivePolicy (All-Around)</div><div class="val">{totals["all"]["naive"]:.1f} pts</div></div>
+    <div class="card"><div class="label">ReferencePolicy (All-Around)</div><div class="val">{totals["all"]["reference"]:.1f} pts</div></div>
+    <div class="card"><div class="label">ReferencePolicy (Decathlon 10)</div><div class="val">{totals["decathlon"]["reference"]:.1f} pts</div></div>
   </div>
   <table>
     <thead>
-      <tr><th>Event ID</th><th>Name</th><th>Category</th><th>Naive Baseline</th><th>Reference Baseline</th><th>Certified Human WR</th><th>Ref vs Human WR</th></tr>
+      <tr><th>Event ID</th><th>Name</th><th>Category</th><th>Naive Baseline</th><th>Reference Baseline</th><th>Historical mark</th><th>Course index</th></tr>
     </thead>
     <tbody>
       {"".join(table_rows)}
@@ -203,11 +228,46 @@ def render_html_leaderboard(rows: list[dict[str, Any]], totals: dict[str, Any]) 
 """
 
 
+TIERS = ("null", "naive", "reference")
+
+
+def _evaluate_tier(job: tuple[str, str, bool]):
+    """Record every reference seed during grading, preserving its actual score."""
+    eid, tier, videos = job
+    spec = f"olympics.events.{eid}.baselines.{tier}_policy:{tier.capitalize()}Policy"
+    if tier != "reference":
+        return evaluate_event(eid, spec)
+    event = discover_events()[eid]()
+    attempts = []
+    out = REPO_ROOT / "artifacts" / "replays" / eid
+    out.mkdir(parents=True, exist_ok=True)
+    for seed in event.META.eval_seeds:
+        recorder = TrajectoryRecorder()
+        policy = load_policy_from_spec(spec)
+        result = run_attempt(event, policy, seed, recorder)
+        header, frames = recorder.finish(event, result, {"id": tier, "policy_name": policy.name})
+        write_olyr(out / f"{tier}__s{seed}.olyr", header, frames)
+        attempts.append(result)
+    if videos:
+        evaluate_event(eid, spec, seeds=[0], video_dir=REPO_ROOT / "artifacts" / "videos" / eid)
+    return aggregate_event_attempts(event.META, policy.name, attempts)
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Build OlympicBench v1.3 calibration report and manifest.")
-    parser.add_argument("--skip-videos", action="store_true", help="Skip MP4 video rendering for faster calibration")
+    parser = argparse.ArgumentParser(
+        description="Build OlympicBench calibration report and manifest."
+    )
+    parser.add_argument(
+        "--skip-videos", action="store_true", help="Skip MP4 video rendering for faster calibration"
+    )
+    parser.add_argument("--workers", type=int, default=1, help="Local CPU workers for baselines")
     args = parser.parse_args()
 
+    if (
+        os.getenv("OLYMPICS_SEED_SALT")
+        or os.getenv("OLYMPICS_SENSOR_MODE", "standard") != "standard"
+    ):
+        parser.error("Public calibration requires unsalted seeds and standard sensor mode")
     events = discover_events()
     video_root = REPO_ROOT / "artifacts" / "videos"
     rows: list[dict[str, Any]] = []
@@ -218,15 +278,28 @@ def main() -> int:
         "decathlon": {"null": 0.0, "naive": 0.0, "reference": 0.0},
     }
 
+    totals["passed_points"] = dict.fromkeys(TIERS, 0.0)
+    totals["passed_events"] = dict.fromkeys(TIERS, 0)
+    jobs = [(eid, tier, not args.skip_videos) for eid in events for tier in TIERS]
+    with ProcessPoolExecutor(max_workers=args.workers) as pool:
+        results = {job[:2]: pool.submit(_evaluate_tier, job) for job in jobs}
+
     for eid, cls in events.items():
         m = cls.META
         print(f"Evaluating {eid} ({m.name})...", flush=True)
         tier_data: dict[str, Any] = {}
         ref_mp4: Path | None = None
-        for tier, cname in (("null", "NullPolicy"), ("naive", "NaivePolicy"), ("reference", "ReferencePolicy")):
-            spec = f"olympics.events.{eid}.baselines.{tier}_policy:{cname}"
+        for tier in TIERS:
             vdir = (video_root / eid) if (tier == "reference" and not args.skip_videos) else None
-            res = evaluate_event(eid, spec, seeds=list(m.eval_seeds), video_dir=vdir)
+            res = results[eid, tier].result()
+            passed = (
+                res.valid_attempts >= 3
+                and res.normalized_score >= 650
+                and all(a.integrity_ok for a in res.attempts)
+            )
+            if passed:
+                totals["passed_points"][tier] += res.normalized_score
+                totals["passed_events"][tier] += 1
             tier_data[tier] = {
                 "best": float(res.best_raw_score) if np.isfinite(res.best_raw_score) else 0.0,
                 "mean_raw": res.mean_raw_score,
@@ -238,6 +311,22 @@ def main() -> int:
                 "medal": res.medal,
                 "valid": int(res.valid_attempts),
                 "total": int(res.total_attempts),
+                "passed": passed,
+                "attempts": [
+                    {
+                        "seed": a.seed,
+                        "valid": a.valid,
+                        "raw": a.raw_score if a.valid else None,
+                        "pts": round(
+                            compute_normalized_score(a.raw_score, m, a.valid, a.partial_progress), 2
+                        )
+                        if a.integrity_ok
+                        else 0.0,
+                        "fouls": [f.code for f in a.fouls],
+                        "integrity_errors": a.integrity_errors,
+                    }
+                    for a in res.attempts
+                ],
             }
             totals["all"][tier] += float(res.normalized_score)
             if eid in DECATHLON_IDS:
@@ -295,7 +384,9 @@ def main() -> int:
 
     manifest = {
         "benchmark": "olympicbench",
-        "version": "1.3.0",
+        "version": __version__,
+        "scoring_revision": "course-anchors-v2",
+        "runtime": {"mujoco": mujoco.__version__, "numpy": np.__version__},
         "generated_at_utc": datetime.now(UTC).isoformat(),
         "humanoid_model": "assets/menagerie/unitree_g1/g1_with_hands.xml",
         "menagerie_commit": menagerie_commit,
@@ -308,13 +399,15 @@ def main() -> int:
         "events": {
             r["event_id"]: {
                 **r,
-                "code_sha256": sha256_tree(REPO_ROOT / "src" / "olympics" / "events" / r["event_id"]),
+                "code_sha256": sha256_tree(
+                    REPO_ROOT / "src" / "olympics" / "events" / r["event_id"]
+                ),
             }
             for r in rows
         },
     }
     manifest_path = REPO_ROOT / "benchmark_manifest.json"
-    manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    manifest_path.write_text(json.dumps(manifest, indent=2, allow_nan=False), encoding="utf-8")
     print(f"Wrote {manifest_path}")
     return 0
 

@@ -1,6 +1,6 @@
 """Naive baseline for Olympic Triathlon: simple 3-stage state machine (BRONZE tier).
 
-Leg 1 (Swim): slow symmetric breaststroke + gentle kick.
+Leg 1 (Swim): symmetric paddle stroke + dolphin kick.
 Leg 2 (Bike): gentle upright pedaling + simple proportional roll/lane balance.
 Leg 3 (Run):  steady closed-loop bipedal walking gait to the finish arch.
 """
@@ -96,6 +96,7 @@ class NaivePolicy(AthletePolicy):
                 "right_elbow_joint": 1.40,
             },
         )
+        self._heading = 0.0
         self._run_phase = 0.0
         self._run_elapsed = 0.0
         self._run_entered = False
@@ -105,46 +106,32 @@ class NaivePolicy(AthletePolicy):
 
     def _act_swim(self, obs: dict[str, np.ndarray]) -> np.ndarray:
         assert self.helper is not None and self._swim_base is not None
-        t = float(obs["stage_time"][0])
+        # Smooth trunk yaw across strokes before adjusting differential arm sweep.
+        t = float(obs["time"][0])
+        heading = obs["torso_xmat"].reshape(3, 3)[:, 2]
+        yaw = math.atan2(float(heading[1]), max(0.1, float(heading[0])))
+        self._heading = 0.9 * self._heading + 0.1 * yaw
+        y = float(obs["pelvis_pos"][1])
+        vy = float(obs["root_linvel"][1])
+        steer = float(np.clip(-self._heading - 0.4 * y - 0.5 * vy, -0.42, 0.42))
 
-        r_torso = obs["torso_xmat"].reshape(3, 3)
-        heading = r_torso[:, 2]
-        yaw_err = math.atan2(float(heading[1]), max(float(heading[0]), 0.1))
-        y_err = float(obs["pelvis_pos"][1])
+        # Symmetric pull with an above-water recovery and a dolphin kick.
+        phase = 2.0 * math.pi * 1.93 * t
+        kick = 2.0 * math.pi * 2.99 * t
+        c, s = math.cos(phase), math.sin(phase)
+        targets = {"waist_roll_joint": steer, "waist_pitch_joint": 0.47}
+        for side, sign in (("left", 1.0), ("right", -1.0)):
+            targets[f"{side}_shoulder_roll_joint"] = sign * 1.18
+            targets[f"{side}_shoulder_yaw_joint"] = sign * 2.13 * c * (1 + sign * 0.5 * steer)
+            targets[f"{side}_shoulder_pitch_joint"] = 1.87 - 1.22 * s
+            targets[f"{side}_elbow_joint"] = 0.47 if s > 0.0 else 0.72
+            targets[f"{side}_hip_pitch_joint"] = 0.38 * math.sin(kick) - 0.132
+            targets[f"{side}_knee_joint"] = 0.33 * (1.0 + math.cos(kick))
+            targets[f"{side}_ankle_pitch_joint"] = 0.45
 
-        # Slow symmetric underwater breaststroke sweep (0.85 Hz)
-        ph = 2.0 * math.pi * 0.85 * t
-        c = math.cos(ph)
-        s = math.sin(ph)
-        sr = 1.30 + 0.70 * c
-        sp = -0.10 - 0.10 * s
-        el = 1.45 if s >= 0.0 else 0.85
-
-        # Gentle symmetric kick (1.80 Hz)
-        kph = 2.0 * math.pi * 1.80 * t
-        ks = math.sin(kph)
-        kc = math.cos(kph)
-        hp = 0.32 * ks
-        kn = max(0.0, 0.34 + 0.28 * kc)
-
-        rudder = float(np.clip(0.55 * yaw_err + 0.22 * y_err, -0.28, 0.28))
-
-        targets = {
-            "left_shoulder_roll_joint": sr,
-            "right_shoulder_roll_joint": -sr,
-            "left_shoulder_pitch_joint": sp,
-            "right_shoulder_pitch_joint": sp,
-            "left_elbow_joint": el,
-            "right_elbow_joint": el,
-            "left_hip_pitch_joint": hp,
-            "right_hip_pitch_joint": hp,
-            "left_knee_joint": kn,
-            "right_knee_joint": kn,
-            "left_ankle_pitch_joint": 0.45,
-            "right_ankle_pitch_joint": 0.45,
-            "waist_roll_joint": rudder,
-        }
-        cmd = self.helper.set_joints(self._swim_base, targets)
+        cmd = self._swim_base.copy()
+        for name, angle in targets.items():
+            cmd[self.helper.idx(name)] = angle
         return self.helper.blend(self._swim_base, cmd, min(1.0, t / 0.30))
 
     def _act_bike(self, obs: dict[str, np.ndarray]) -> np.ndarray:

@@ -16,13 +16,14 @@ Control a full-body 3D **Unitree G1 humanoid (43 DoF, with Dex3 hands)** to swin
 - **Aerodynamics**: Quadratic air drag (`ProjectileAeroHook`) on `hammer_head` coupled with a deterministic seed-based 3D `WindField`.
 
 ## Official Rules & Fouls
-1. **`CIRCLE_FOUL` / `CIRCLE_FALL_FOUL`**: No foot (`z < 0.08 m`) or fallen torso (`z < 0.35 m`) may touch outside `r > 0.87 m` before release or within the `0.65 s` post-release stability window.
+1. **`CIRCLE_FOUL` / `CIRCLE_FALL_FOUL`** No body part may touch the ground outside the 0.85 m circle. Checks continue through impact and for at least 0.65 s after release.
 2. **`SECTOR_FOUL`**: First ground impact of `hammer_head` after release must lie beyond `x > 0.85 m` and within `|atan2(y, x)| <= 17.46°`.
 3. **`NO_RELEASE` / `NO_IMPACT`**: Hammer must be released and its head must impact the ground within `8.0 s`.
 
 ## Scoring
 - **Raw metric**: Horizontal distance (m, higher is better) from the throwing circle rim (`hypot(x, y) - 0.85 m`) to first `hammer_head` ground impact.
-- **Medal Thresholds**: Bronze `4.0 m` (400 pts), Silver `7.5 m` (650 pts), Gold `11.0 m` (850 pts), World Record anchor `16.5 m` (1000 pts).
+- **Medal thresholds** · Bronze `4.0 m` (400 pts), Silver `7.5 m` (650 pts), Gold `11.0 m` (850 pts), Benchmark anchor `86.74 m` (1000 pts).
+- Scores interpolate linearly between thresholds through Gold. Above Gold, scores follow a logarithmic curve up to 1200 points.
 - **Evaluation**: Best valid attempt across 5 seeds (1 nominal + 4 perturbed with wind and initial-pose jitter).
 
 ---
@@ -40,5 +41,4 @@ Control a full-body 3D **Unitree G1 humanoid (43 DoF, with Dex3 hands)** to swin
    - The offline verifier loads `/app/policy.py:SubmittedPolicy` in a **subprocess-isolated runner** (your policy receives ONLY the legal `obs` dictionary and `meta`, never `MjModel` or `MjData`).
    - Evaluated across **5 seeds** (1 nominal seed `0` + 4 held-out perturbed seeds with realistic wind/pose/friction/current variations).
    - **Pass criterion (`reward = 1`)**: at least **3/5 valid attempts**, `integrity_ok == True`, and best score reaches at least **SILVER / Olympic Qualifying Standard** (`7.5 m`, higher is better, `>= 650` Olympics points).
-   - **Medal anchors**: Bronze = `4.0 m` (400 pts), Silver = `7.5 m` (650 pts), Gold = `11.0 m` (850 pts), World Record = `16.5 m` (1000 pts).
-4. **Prohibited**: Do not attempt network access, mutate simulator internals, return NaN/Inf actions, or exceed per-step compute limits (`25 ms/step` average).
+4. **Prohibited**: Do not attempt network access, mutate simulator internals, return NaN/Inf actions, or exceed per-step compute limits (`25 ms/step` measured by the verifier including IPC, at most five overruns per attempt).

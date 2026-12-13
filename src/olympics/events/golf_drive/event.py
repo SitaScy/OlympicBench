@@ -12,6 +12,7 @@ from olympics.core.physics_hooks import (
     ProjectileAeroHook,
     WindField,
     add_weld_equality,
+    body_velocity,
 )
 from olympics.core.robot_loader import (
     add_lookat_camera,
@@ -44,7 +45,8 @@ CLUB_GRIP_RELPOSE_QUAT = (-0.280575, 0.605190, 0.669657, -0.326470)
 
 # Dimpled golf ball aerodynamics (USGA dimpled sphere Cd0 ~ 0.24 + Magnus backspin lift)
 BALL_CD0 = 0.24
-BALL_SPIN_LIFT_COEFF = 0.060
+BALL_SPIN_LIFT_COEFF = 1.0
+MAX_SMASH_FACTOR = 1.48
 BALL_SPIN_DECAY_TORQUE_COEFF = 5.0e-7  # realistic ~17 s aerodynamic spin decay time constant
 
 
@@ -58,13 +60,12 @@ class GolfDriveEvent(BaseOlympicEvent):
         max_episode_seconds=8.0,
         control_dt=0.02,
         physics_dt=0.002,
-        n_attempts=3,
         nominal_seed=0,
         eval_seeds=(0, 101, 202, 303, 404),
         bronze_threshold=30.0,
         silver_threshold=80.0,
         gold_threshold=120.0,
-        world_record_anchor=175.0,
+        world_record_anchor=320.0,
         description=(
             "Full-body 3D Unitree G1 (43 DoF) Olympic Golf Long Drive: swing a G1-scaled "
             "driver club from the tee box to strike a regulation 45.9 g freejoint golf ball "
@@ -83,6 +84,7 @@ class GolfDriveEvent(BaseOlympicEvent):
             cl_alpha=0.0,
             cm_alpha=0.0,
             spin_lift_coeff=BALL_SPIN_LIFT_COEFF,
+            spin_radius=BALL_RADIUS,
             wind=self.wind,
         )
         self.struck: bool = False
@@ -94,7 +96,8 @@ class GolfDriveEvent(BaseOlympicEvent):
         self.max_ball_height: float = 0.0
         self.impact_pos: np.ndarray | None = None
         self.impact_time: float | None = None
-        self._prev_clubhead_pos: np.ndarray | None = None
+        self._club_contact = False
+        self.impact_club_speed = 0.0
         self._clubhead_vel: np.ndarray = np.zeros(3, dtype=np.float64)
 
     def get_cameras(self) -> list[str]:
@@ -106,7 +109,7 @@ class GolfDriveEvent(BaseOlympicEvent):
 
         # Fairway & range ground plane (bit 0 = G1 feet + golf ball landing)
         floor = spec.worldbody.add_geom()
-        floor.name = "fairway_turf_mat"
+        floor.name = "fairway_turf"
         floor.type = mujoco.mjtGeom.mjGEOM_PLANE
         floor.size = [240.0, 45.0, 0.1]
         floor.rgba = [0.16, 0.36, 0.17, 1.0]  # Deep rough green outside fairway
@@ -263,13 +266,13 @@ class GolfDriveEvent(BaseOlympicEvent):
         ball_geom.rgba = [0.98, 0.98, 0.95, 1.0]
         ball_geom.friction = [0.45, 0.01, 0.005]
         ball_geom.solref = [0.010, 0.85]
-        # Collides with fairway_turf_mat (bit 0), clubhead_geom (bit 3), and tee_cup (bit 4)
+        # Collides with fairway_turf (bit 0), clubhead_geom (bit 3), and tee_cup (bit 4)
         ball_geom.contype = 25
         ball_geom.conaffinity = 25
 
         # Soft-turf contact pair for ball landing (prevents unphysical rolling spin blowup)
         fp = spec.add_pair()
-        fp.geomname1 = "fairway_turf_mat"
+        fp.geomname1 = "fairway_turf"
         fp.geomname2 = "golf_ball_geom"
         fp.condim = 3
         fp.solref = [0.008, 0.88]
@@ -337,7 +340,7 @@ class GolfDriveEvent(BaseOlympicEvent):
         impact_pair.geomname1 = "clubhead_geom"
         impact_pair.geomname2 = "golf_ball_geom"
         impact_pair.condim = 3
-        impact_pair.solref = [0.006, 0.18]
+        impact_pair.solref = [0.006, 0.30]
         impact_pair.solimp = [0.95, 0.99, 0.001, 0.5, 2.0]
         impact_pair.friction = [0.028, 0.028, 0.001, 0.0001, 0.0001]
 
@@ -405,10 +408,10 @@ class GolfDriveEvent(BaseOlympicEvent):
             data.qpos[qadr + 3 : qadr + 7] = club_quat
             mujoco.mj_forward(model, data)
 
-        cgid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_GEOM, "clubhead_geom")
-        self._prev_clubhead_pos = (
-            data.geom_xpos[cgid].copy() if cgid >= 0 else np.zeros(3, dtype=np.float64)
-        )
+        self._club_contact = False
+        self.impact_club_speed = 0.0
+        self._ball_geom = model.geom("golf_ball_geom").id
+        self._turf = model.geom("fairway_turf").id
         self._clubhead_vel = np.zeros(3, dtype=np.float64)
 
         self.struck = False
@@ -434,7 +437,7 @@ class GolfDriveEvent(BaseOlympicEvent):
             data.xfrc_applied[ball_bid, 3:6] = -BALL_SPIN_DECAY_TORQUE_COEFF * omega
         elif self.impact_pos is not None:
             # Realistic turf grass friction & spin damping after first fairway landing
-            vel = data.cvel[ball_bid, 3:6]
+            vel = body_velocity(model, data, ball_bid)[3:]
             omega = data.cvel[ball_bid, 0:3]
             data.xfrc_applied[ball_bid, 0:3] += -0.15 * vel
             data.xfrc_applied[ball_bid, 3:6] += -5.0e-5 * omega
@@ -446,28 +449,47 @@ class GolfDriveEvent(BaseOlympicEvent):
         pelvis_bid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "pelvis")
 
         ball_pos = data.xpos[ball_bid]
-        ball_vel = data.cvel[ball_bid, 3:6]
+        ball_vel = body_velocity(model, data, ball_bid)[3:]
         ball_omega = data.cvel[ball_bid, 0:3]
         self.max_ball_height = max(self.max_ball_height, float(ball_pos[2]))
 
-        # Track clubhead velocity
-        if cgid >= 0:
-            hpos = data.geom_xpos[cgid].copy()
-            if self._prev_clubhead_pos is not None:
-                self._clubhead_vel = (hpos - self._prev_clubhead_pos) / float(model.opt.timestep)
-                self.peak_clubhead_speed = max(
-                    self.peak_clubhead_speed, float(np.linalg.norm(self._clubhead_vel))
-                )
-            self._prev_clubhead_pos = hpos
+        club_motion = np.empty(6)
+        mujoco.mj_objectVelocity(model, data, mujoco.mjtObj.mjOBJ_GEOM, cgid, club_motion, 0)
+        self._clubhead_vel = club_motion[3:]
+        club_speed = float(np.linalg.norm(self._clubhead_vel))
+        self.peak_clubhead_speed = max(self.peak_clubhead_speed, club_speed)
 
-        # Detect ball strike (leaves tee perch cleanly)
-        if not self.struck and float(math.hypot(ball_pos[0], ball_pos[1])) > 0.08:
+        # One strike is one contiguous contact episode. Measure launch at separation,
+        # before another impulse or the first bounce can contaminate the speed.
+        touching = False
+        landed = False
+        for contact in data.contact:
+            if contact.dist > 0 or self._ball_geom not in (contact.geom1, contact.geom2):
+                continue
+            other = contact.geom1 if contact.geom2 == self._ball_geom else contact.geom2
+            if other == cgid:
+                touching = True
+            elif other == self._turf:
+                landed = True
+            elif not model.geom(other).name.startswith("tee_cup_"):
+                self.record_foul("ILLEGAL_STRIKE_FOUL", "Only the clubhead may strike the ball")
+        if touching and not self._club_contact:
+            if self.struck:
+                self.record_foul("DOUBLE_HIT_FOUL", "Clubhead contacted the ball again")
+            else:
+                self.impact_club_speed = club_speed
+                self.strike_time = float(data.time)
+        elif not touching and self._club_contact and not self.struck:
             self.struck = True
-            self.strike_time = float(data.time)
             self.launch_speed = float(np.linalg.norm(ball_vel))
             horiz = float(math.hypot(ball_vel[0], ball_vel[1]))
-            self.launch_angle_deg = float(math.degrees(math.atan2(float(ball_vel[2]), max(horiz, 1e-6))))
+            self.launch_angle_deg = math.degrees(math.atan2(float(ball_vel[2]), horiz))
             self.launch_backspin_rps = float(-ball_omega[1])
+            if self.launch_speed > MAX_SMASH_FACTOR * self.impact_club_speed:
+                self.record_foul("EXCESS_LAUNCH_SPEED", "Launch speed exceeds the club impact limit")
+        self._club_contact = touching
+        if landed and not self.struck:
+            self.record_foul("NO_STRIKE_FOUL", "Ball touched the turf before a clean strike")
 
         # Check TEE_BOX_FALL_FOUL: athlete falls or leaves the tee box during swing/follow-through
         if torso_bid >= 0 and float(data.xpos[torso_bid, 2]) < TORSO_FALL_Z:
@@ -498,14 +520,8 @@ class GolfDriveEvent(BaseOlympicEvent):
                         f"{site_name} stepped outside tee box at ({fpos[0]:.2f}, {fpos[1]:.2f})",
                     )
 
-        # Detect first ground/fairway carry impact after strike
-        if (
-            self.struck
-            and self.impact_pos is None
-            and self.strike_time is not None
-            and (data.time - self.strike_time) > 0.06
-            and float(ball_pos[2]) <= BALL_RADIUS + 0.015
-        ):
+        # No grace period: even a low, early bounce ends carry.
+        if self.struck and self.impact_pos is None and landed:
             self.impact_pos = ball_pos.copy()
             self.impact_time = float(data.time)
             if abs(float(ball_pos[1])) > FAIRWAY_HALF_WIDTH or float(ball_pos[0]) <= MIN_CARRY_X:
@@ -519,7 +535,7 @@ class GolfDriveEvent(BaseOlympicEvent):
         ball_bid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "golf_ball")
         cgid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_GEOM, "clubhead_geom")
         obs["ball_pos"] = data.xpos[ball_bid].copy()
-        obs["ball_vel"] = data.cvel[ball_bid, 3:6].copy()
+        obs["ball_vel"] = body_velocity(model, data, ball_bid)[3:]
         obs["ball_spin"] = data.cvel[ball_bid, 0:3].copy()
         obs["clubhead_pos"] = (
             data.geom_xpos[cgid].copy() if cgid >= 0 else np.zeros(3, dtype=np.float64)
@@ -566,6 +582,11 @@ class GolfDriveEvent(BaseOlympicEvent):
             fouls=list(self.fouls),
             metrics={
                 "strike_time": self.strike_time,
+                "impact_club_speed_mps": round(self.impact_club_speed, 3),
+                "smash_factor": (
+                    round(self.launch_speed / self.impact_club_speed, 4)
+                    if self.impact_club_speed > 0 else None
+                ),
                 "launch_speed_mps": round(self.launch_speed, 3),
                 "launch_angle_deg": round(self.launch_angle_deg, 2),
                 "launch_backspin_rps": round(self.launch_backspin_rps, 2),

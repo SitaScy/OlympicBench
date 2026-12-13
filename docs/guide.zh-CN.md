@@ -1,8 +1,8 @@
 # OlympicBench 中文指南
 
-OlympicBench（`v1.3.0`）是一个面向**编程智能体**的高保真 **3D 全身人形机器人物理奥运基准**。智能体编写 Python 控制器，让 Unitree G1 人形机器人参加奥运项目。基准基于 **MuJoCo** 和 Google DeepMind 的 **MuJoCo Menagerie**（`unitree_g1/g1_with_hands.xml`，43 自由度，带 Dex3 灵巧手）构建，每个项目都打包成 **Harbor / Terminal-Bench 4.0（`schema_version = "1.4"`）** 任务，分数以**经过认证的人类奥运纪录和世界纪录**为基准校准。
+OlympicBench（`1.4.0.dev0`）是一个面向**编程智能体**的高保真 **3D 全身人形机器人物理奥运基准**。智能体编写 Python 控制器，让 Unitree G1 人形机器人参加奥运项目。基准基于 **MuJoCo** 和 Google DeepMind 的 **MuJoCo Menagerie**（`unitree_g1/g1_with_hands.xml`，43 自由度，带 Dex3 灵巧手）构建，每个项目都打包成 **Harbor / Terminal-Bench 4.0（`schema_version = "1.4"`）** 任务，分数以**项目目标值**为基准校准。
 
-**19** 个项目（15 夏季 + 4 冬季）· **43** 自由度 Unitree G1 · 每个策略 **5** 个种子 · 每个项目 **3** 个校准基线 · 世界纪录锚点 **1000** 分
+**19** 个项目（15 夏季 + 4 冬季）· **43** 自由度 Unitree G1 · 每个策略 **5** 个种子 · 每个项目 **3** 个校准基线 · 项目目标 **1000** 分
 
 <sub>网站：[olympicbench.com](https://olympicbench.com) · Harbor Hub：[`olympicbench/OlympicBench`](https://hub.harborframework.com/orgs/olympicbench/datasets/OlympicBench) · 代码仓库：[github.com/reacher-z/OlympicBench](https://github.com/reacher-z/OlympicBench)</sub>
 

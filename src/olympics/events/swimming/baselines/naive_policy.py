@@ -1,4 +1,4 @@
-"""Naive baseline for Swimming: slow symmetric breaststroke + gentle kick (BRONZE tier)."""
+"""Naive baseline for Swimming: symmetric pull with a gentle dolphin kick."""
 
 from __future__ import annotations
 
@@ -29,51 +29,34 @@ class NaivePolicy(AthletePolicy):
                 "right_elbow_joint": 1.40,
             },
         )
+        self._heading = 0.0
 
     def act(self, obs: dict[str, np.ndarray]) -> np.ndarray:
         assert self.helper is not None and self._base_pose is not None
+        # Smooth trunk yaw across strokes before adjusting differential arm sweep.
         t = float(obs["time"][0])
+        heading = obs["torso_xmat"].reshape(3, 3)[:, 2]
+        yaw = math.atan2(float(heading[1]), max(0.1, float(heading[0])))
+        self._heading = 0.9 * self._heading + 0.1 * yaw
+        y = float(obs["pelvis_pos"][1])
+        vy = float(obs["root_linvel"][1])
+        steer = float(np.clip(-self._heading - 0.4 * y - 0.5 * vy, -0.42, 0.42))
 
-        # Compute yaw heading error from torso local +Z axis in world XY plane
-        r_torso = obs["torso_xmat"].reshape(3, 3)
-        heading = r_torso[:, 2]
-        yaw_err = math.atan2(float(heading[1]), max(float(heading[0]), 0.1))
-        y_err = float(obs["lane_offset_y"][0])
+        # Symmetric pull with an above-water recovery and a dolphin kick.
+        phase = 2.0 * math.pi * 1.93 * t
+        kick = 2.0 * math.pi * 2.99 * t
+        c, s = math.cos(phase), math.sin(phase)
+        targets = {"waist_roll_joint": steer, "waist_pitch_joint": 0.47}
+        for side, sign in (("left", 1.0), ("right", -1.0)):
+            targets[f"{side}_shoulder_roll_joint"] = sign * 1.18
+            targets[f"{side}_shoulder_yaw_joint"] = sign * 2.13 * c * (1 + sign * 0.5 * steer)
+            targets[f"{side}_shoulder_pitch_joint"] = 1.87 - 1.22 * s
+            targets[f"{side}_elbow_joint"] = 0.47 if s > 0.0 else 0.72
+            targets[f"{side}_hip_pitch_joint"] = 0.38 * math.sin(kick) - 0.132
+            targets[f"{side}_knee_joint"] = 0.33 * (1.0 + math.cos(kick))
+            targets[f"{side}_ankle_pitch_joint"] = 0.45
 
-        # Closed-loop lane-centering steering (waist rudder + differential arm pull)
-        current_y = float(obs["pool_current"][1])
-        steer = float(np.clip(-2.1 * yaw_err - 1.0 * y_err - 2.4 * current_y, -0.55, 0.55))
-        rudder = float(np.clip(-0.80 * steer, -0.45, 0.45))
-
-        # Slow symmetric circular paddle (1.30 Hz) with modest recovery lift
-        ph = 2.0 * math.pi * 1.30 * t
-        scale_l = float(np.clip(1.0 - 0.35 * steer, 0.55, 1.05))
-        scale_r = float(np.clip(1.0 + 0.35 * steer, 0.55, 1.05))
-        sy_l = 1.60 * scale_l * math.cos(ph)
-        sy_r = -1.60 * scale_r * math.cos(ph)
-        sp = 0.90 - 0.70 * math.sin(ph)
-        el = 0.65 if math.sin(ph) >= 0.0 else 0.95
-
-        # Gentle alternating flutter kick (2.15 Hz)
-        kph_l = 2.0 * math.pi * 2.15 * t
-        kph_r = kph_l + math.pi
-
-        targets = {
-            "left_shoulder_roll_joint": 1.38,
-            "right_shoulder_roll_joint": -1.38,
-            "left_shoulder_yaw_joint": sy_l,
-            "right_shoulder_yaw_joint": sy_r,
-            "left_shoulder_pitch_joint": sp,
-            "right_shoulder_pitch_joint": sp,
-            "left_elbow_joint": el,
-            "right_elbow_joint": el,
-            "left_hip_pitch_joint": 0.36 * math.sin(kph_l),
-            "right_hip_pitch_joint": 0.36 * math.sin(kph_r),
-            "left_knee_joint": max(0.0, 0.32 + 0.28 * math.cos(kph_l)),
-            "right_knee_joint": max(0.0, 0.32 + 0.28 * math.cos(kph_r)),
-            "left_ankle_pitch_joint": 0.45,
-            "right_ankle_pitch_joint": 0.45,
-            "waist_roll_joint": rudder,
-        }
-        cmd = self.helper.set_joints(self._base_pose, targets)
+        cmd = self._base_pose.copy()
+        for name, angle in targets.items():
+            cmd[self.helper.idx(name)] = angle
         return self.helper.blend(self._base_pose, cmd, min(1.0, t / 0.30))

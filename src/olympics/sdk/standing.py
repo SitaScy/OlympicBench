@@ -23,12 +23,14 @@ class G1StandingHelper:
     def _init_nominal_stand(self) -> None:
         # Matches G1 Menagerie stand keyframe (clamped safely inside ctrlrange)
         defaults = {
+            "left_shoulder_pitch_joint": 0.2,
+            "right_shoulder_pitch_joint": 0.2,
             "left_shoulder_roll_joint": 0.2,
             "left_elbow_joint": 1.28,
             "right_shoulder_roll_joint": -0.2,
             "right_elbow_joint": 1.28,
             "left_hand_thumb_1_joint": 1.04,
-            "right_hand_thumb_1_joint": 1.04,
+            "right_hand_thumb_1_joint": -1.04,
         }
         for k, v in defaults.items():
             if k in self.name_to_idx:

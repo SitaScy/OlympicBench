@@ -23,7 +23,12 @@ class NaivePolicy(AthletePolicy):
     def act(self, obs: dict[str, np.ndarray]) -> np.ndarray:
         assert self.helper is not None
         t = float(obs["time"][0])
-        base = self.helper.stand_action.copy()
+        # The swing starts with neutral shoulders and an open right thumb.
+        base = self.helper.set_joints(
+            self.helper.stand_action,
+            {"left_shoulder_pitch_joint": 0.0, "right_shoulder_pitch_joint": 0.0,
+             "right_hand_thumb_1_joint": 0.724312},
+        )
 
         # Simple stationary arm drawback and forward throw (no leg crouch, no yaw compensation)
         back = self.helper.set_joints(
@@ -40,9 +45,10 @@ class NaivePolicy(AthletePolicy):
             base,
             {
                 "waist_yaw_joint": 0.16,
-                "right_shoulder_pitch_joint": -1.60,
+                "right_shoulder_pitch_joint": -1.499,
                 "right_shoulder_roll_joint": -0.35,
-                "right_elbow_joint": -0.44,
+                "right_elbow_joint": -0.424,
+                "waist_pitch_joint": 0.04,
                 "right_wrist_pitch_joint": -0.29,
             },
         )

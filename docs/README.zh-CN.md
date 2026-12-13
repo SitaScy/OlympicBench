@@ -9,7 +9,7 @@
 
 <p>智能体能赢下奥运项目吗？</p>
 
-19 个奥运项目，一台仿真的 Unitree G1 人形机器人。编程智能体编写控制器；<br>每项成绩均以经过认证的人类世界纪录为基准校准。
+19 个奥运项目，一台仿真的 Unitree G1 人形机器人。编程智能体编写控制器；<br>每项成绩按对应的赛道或模拟计分标准换算。
 
 <p>
 <a href="https://olympicbench.com"><img alt="Website: olympicbench.com" src="https://img.shields.io/badge/website-olympicbench.com-005EFF"></a>
@@ -28,13 +28,15 @@
 <br><sub>转播回放器中的 100 米短跑 · <a href="https://olympicbench.com/watch/">打开回放器</a> · <a href="replays.md">全部 5 个模型回放</a></sub>
 </p>
 
-OlympicBench（`v1.3.0`）是一个面向**编程智能体**的 3D 全身人形机器人物理基准，基于 MuJoCo 和 43 自由度的 Unitree G1 构建。智能体为 19 个项目（15 夏季 + 4 冬季）编写 Python 控制器（`SubmittedPolicy`），所有项目均打包为 [Harbor 任务](harbor.md)，在 5 个种子上评分并以人类世界纪录为基准校准（1000 分）。详见[中文指南](guide.zh-CN.md)和[全部 19 个项目](events.md)。
+OlympicBench（未发布开发版 `1.4.0.dev0`）是一个面向**编程智能体**的 3D 全身人形机器人物理基准，基于 MuJoCo 和 43 自由度的 Unitree G1 构建。智能体为 19 个项目（15 夏季 + 4 冬季）编写 Python 控制器（`SubmittedPolicy`），所有项目均打包为 [Harbor 任务](harbor.md)，在 5 个种子上评分并以项目目标值为基准校准（1000 分）。详见[中文指南](guide.zh-CN.md)和[全部 19 个项目](events.md)。
 
 ## 排行榜
 
+> 以下为 v1 历史榜单，表中的纪录指旧版模拟项目的 1000 分目标。仓库中的 80 份回放不能复现完整五种子成绩。详见[回放核对](leaderboard.md)和[新版基线复测](SCORING.md)。下文 Harbor 和 PyPI 命令对应已发布版本，本地开发版请在仓库根目录运行 `pip install -e .`。
+
 前沿编程智能体为 13 个 v1 项目各编写了一个控制器，在 5 个种子上评分（通过条件：≥650 分且 ≥3/5 个种子有效）。**Elo (0–100%)** 为 Bradley-Terry 评分对 1500 分场均水平的期望胜率（[公式与分项成绩](leaderboard.md)）。
 
-| 模型 | 通过 | 世界纪录 | 金牌 | 银牌 | 铜牌 | 十项全能 (10) | 全能总分 (13) | Elo (0–100%) | 精彩回放 |
+| 模型 | 通过 | 旧版基准纪录 | 金牌 | 银牌 | 铜牌 | 十项全能 (10) | 全能总分 (13) | Elo (0–100%) | 精彩回放 |
 | :--- | :---: | :---: | :---: | :---: | :---: | ---: | ---: | ---: | :--- |
 | GPT 6.1 Sol | 9/13 | 1 | 7 | 1 | 0 | 6247.6 | 8059.4 | 54.8% | [链球 18.72m](https://olympicbench.com/watch/#e=hammer_throw&r=replays/hammer_throw/gpt-6.1-sol_reasoning_high__s0.olyr) |
 | GPT 6 Astra | 8/13 | 1 | 6 | 1 | 0 | 5368.4 | 7176.4 | 51.4% | [链球 17.01m](https://olympicbench.com/watch/#e=hammer_throw&r=replays/hammer_throw/gpt-6-astra_reasoning_high__s0.olyr) |
@@ -67,7 +69,7 @@ olympics verify --event long_jump
 
 ## 计分
 
-每次尝试的原始成绩（米、秒或分）在奖牌锚点之间线性换算为奥运积分：铜牌 400、银牌 650、金牌 850、世界纪录锚点 1000（最高外推到 1200）。项目取 5 个种子中最好的有效尝试；得分 ≥650、至少 3/5 次有效且无完整性违规即算通过（`reward = 1`）。完整规则见 [scoring-rules.md](scoring-rules.md)，19 项目基线校准与人类纪录对比见 [SCORING.md](SCORING.md)。
+铜牌 400 分、银牌 650 分、金牌 850 分、项目目标 1000 分，最高 1200 分。计时项目合法完赛至少 351 分。金牌与目标差距较大时，金牌以上使用对数曲线。项目取 5 个种子中最好的有效尝试；得分 ≥650、至少 3/5 次有效且无完整性违规即算通过（`reward = 1`）。完整规则见 [scoring-rules.md](scoring-rules.md)，19 项目基线校准与人类纪录对比见 [SCORING.md](SCORING.md)。
 
 ## 观看回放
 

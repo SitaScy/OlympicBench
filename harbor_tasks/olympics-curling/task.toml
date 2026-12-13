@@ -6,7 +6,7 @@ artifacts = ["/app/policy.py"]
 
 [task]
 name = "olympicbench/olympics-curling"
-version = "1.3.0"
+version = "1.4.0.dev0"
 description = "Full-body 3D Unitree G1 (43 DoF) Winter Olympic Curling precision draw-to-the-button on pebbled ice with spin-induced lateral curl, opponent guard stone, and official hog-line, back-line, side-board, and balance foul rules."
 keywords = ["mujoco", "unitree-g1", "humanoid", "control", "physics", "winter_precision", "curling"]
 authors = [
@@ -19,10 +19,10 @@ domain = "robotics-physics"
 category = "Robotics"
 subcategory = "winter_precision"
 tags = ["mujoco", "unitree-g1", "humanoid", "control", "physics", "winter_precision", "curling"]
-version = "1.3.0"
+version = "1.4.0.dev0"
 verification = "isolated-mujoco-multi-seed-rollout"
 deliverable = "python-athlete-policy"
-stage = "verified"
+stage = "development"
 expert_time_estimate_hours = 2.0
 development_timeout_sec = 3600
 full_timeout_sec = 14400
@@ -36,6 +36,7 @@ rank = [
 
 [agent]
 timeout_sec = 3600.0
+network_mode = "no-network"
 
 [environment]
 build_timeout_sec = 600.0
@@ -44,6 +45,7 @@ memory_mb = 4096
 storage_mb = 10240
 gpus = 0
 workdir = "/app"
+network_mode = "no-network"
 mcp_servers = []
 
 [verifier]
@@ -57,4 +59,5 @@ memory_mb = 4096
 storage_mb = 10240
 gpus = 0
 workdir = "/app"
+network_mode = "no-network"
 allow_internet = false

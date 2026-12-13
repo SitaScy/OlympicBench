@@ -31,7 +31,12 @@ class ReferencePolicy(AthletePolicy):
             )
 
         t = float(obs["time"][0])
-        base = self.helper.stand_action.copy()
+        # The swing starts with neutral shoulders and an open right thumb.
+        base = self.helper.set_joints(
+            self.helper.stand_action,
+            {"left_shoulder_pitch_joint": 0.0, "right_shoulder_pitch_joint": 0.0,
+             "right_hand_thumb_1_joint": 0.724312},
+        )
         yaw_comp = -self._init_yaw
         knee_c = 1.35
 
@@ -66,10 +71,10 @@ class ReferencePolicy(AthletePolicy):
                 "left_ankle_pitch_joint": 0.312,
                 "right_ankle_pitch_joint": 0.312,
                 "waist_yaw_joint": 0.290 + yaw_comp,
-                "waist_pitch_joint": -0.227,
-                "right_shoulder_pitch_joint": -2.222,
+                "waist_pitch_joint": -0.097,
+                "right_shoulder_pitch_joint": -1.998,
                 "right_shoulder_roll_joint": -0.037,
-                "right_elbow_joint": -0.506,
+                "right_elbow_joint": -0.461,
                 "right_wrist_pitch_joint": -1.00,
                 "left_shoulder_pitch_joint": 1.30,
             },

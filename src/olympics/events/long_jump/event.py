@@ -6,7 +6,7 @@ import mujoco
 import numpy as np
 
 from olympics.core.base_event import AttemptResult, BaseOlympicEvent, EventMeta
-from olympics.core.physics_hooks import WindField
+from olympics.core.physics_hooks import WindField, body_velocity
 from olympics.core.robot_loader import (
     G1_NU,
     add_lookat_camera,
@@ -27,7 +27,6 @@ TAKEOFF_BOARD_X_MAX = 0.0
 FOUL_STRIP_X_MIN = 0.0
 FOUL_STRIP_X_MAX = 0.08
 FOUL_ZONE_X_MIN = 0.01
-FOUL_ZONE_X_MAX = 0.20
 
 PIT_X_MIN = 0.20
 PIT_X_MAX = 8.0
@@ -56,13 +55,12 @@ class LongJumpEvent(BaseOlympicEvent):
         max_episode_seconds=5.5,
         control_dt=0.02,
         physics_dt=0.002,
-        n_attempts=3,
         nominal_seed=0,
         eval_seeds=(0, 101, 202, 303, 404),
         bronze_threshold=0.60,
         silver_threshold=1.15,
         gold_threshold=1.65,
-        world_record_anchor=2.40,
+        world_record_anchor=8.95,
         description=(
             "Full-body 3D Unitree G1 (43 DoF) Olympic long jump with takeoff board, "
             "plasticine foul strip, high-damping sand pit, and rear-most mark measurement."
@@ -294,7 +292,7 @@ class LongJumpEvent(BaseOlympicEvent):
         # Realistic subtle aerodynamic wind drag on torso during approach & flight
         if self._torso_bid >= 0:
             wind_vec = self.wind.sample(float(data.time))
-            vel = data.cvel[self._torso_bid, 3:6]
+            vel = body_velocity(model, data, self._torso_bid)[3:]
             v_rel = vel - wind_vec
             speed = float(np.linalg.norm(v_rel))
             if speed > 1e-3:
@@ -307,7 +305,7 @@ class LongJumpEvent(BaseOlympicEvent):
         pelvis_z = float(data.qpos[2])
         self.max_pelvis_height = max(self.max_pelvis_height, pelvis_z)
 
-        any_foot_ground = False
+        any_ground = False
         for i in range(data.ncon):
             con = data.contact[i]
             g1, g2 = int(con.geom1), int(con.geom2)
@@ -321,14 +319,15 @@ class LongJumpEvent(BaseOlympicEvent):
             cx = float(con.pos[0])
             cy = float(con.pos[1])
 
-            if robot_bid in self._foot_body_ids:
-                any_foot_ground = True
-                # Rule 1: TAKEOFF_FOUL — any foot touches foul zone before becoming airborne across board
-                if not self.crossed_board_airborne and FOUL_ZONE_X_MIN < cx < FOUL_ZONE_X_MAX:
-                    self.record_foul(
-                        "TAKEOFF_FOUL",
-                        f"Foot contacted foul zone at x={cx:.3f} m before takeoff",
-                    )
+            any_ground = True
+            if not self.crossed_board_airborne and (
+                cx > FOUL_ZONE_X_MIN or world_gid == self._sand_pit_gid
+                or robot_bid not in self._foot_body_ids
+            ):
+                self.record_foul(
+                    "TAKEOFF_FOUL",
+                    f"Illegal support before takeoff at ({cx:.3f}, {cy:.3f}) m",
+                )
 
             # Rule 2 & 3: Once airborne across x > 0.0, evaluate ALL body/limb contacts during landing
             if self.crossed_board_airborne:
@@ -361,7 +360,7 @@ class LongJumpEvent(BaseOlympicEvent):
                     )
 
         # Update airborne state and latch clean flight across x > 0.0
-        self._airborne = not any_foot_ground
+        self._airborne = not any_ground
         if self._airborne:
             self._airborne_duration += self.META.physics_dt
             if (

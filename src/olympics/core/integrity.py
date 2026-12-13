@@ -19,18 +19,9 @@ class IntegrityReport:
     step_timeouts: int = 0
 
 
-_SOFT_OR_EQUIP_GEOM_TOKENS = (
-    "mat",
-    "sand",
-    "pit",
-    "pad",
-    "foam",
-    "shot",
-    "discus",
-    "javelin",
-    "hammer",
-    "pole",
-)
+# Only explicitly compliant landing surfaces. Rigid equipment and floors are
+# checked even when their names contain words like “mat” or “pad”.
+_SOFT_SURFACES = frozenset({"landing_mat", "sand_pit"})
 
 
 class PhysicsIntegrityGuard:
@@ -70,7 +61,7 @@ class PhysicsIntegrityGuard:
             soft: set[int] = set()
             for gid in range(model.ngeom):
                 gname = (mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_GEOM, gid) or "").lower()
-                if any(tok in gname for tok in _SOFT_OR_EQUIP_GEOM_TOKENS):
+                if gname in _SOFT_SURFACES:
                     soft.add(gid)
             self._soft_geom_ids = soft
             self._soft_geom_cache_key = key
@@ -132,7 +123,11 @@ class PhysicsIntegrityGuard:
 
         # Check Cartesian linear speeds of bodies (skip world body 0)
         if model.nbody > 1:
-            lin_speeds = np.linalg.norm(data.cvel[1:, 3:6], axis=1)
+            # Batched equivalent of mj_objectVelocity(mjOBJ_BODY, ..., 0).
+            # cvel is expressed at the root subtree COM, not the body's COM.
+            offset = data.xipos[1:] - data.subtree_com[model.body_rootid[1:]]
+            v = data.cvel[1:]
+            lin_speeds = np.linalg.norm(v[:, 3:] + np.cross(v[:, :3], offset), axis=1)
             max_spd = float(np.max(lin_speeds)) if lin_speeds.size else 0.0
             self.report.max_body_speed_seen = max(self.report.max_body_speed_seen, max_spd)
             if max_spd > self.max_body_speed:
@@ -142,7 +137,7 @@ class PhysicsIntegrityGuard:
                 )
                 return False
 
-        # Check rigid world-ground contact penetration depth to catch catapult/tunneling exploits
+        # Check rigid pair contact penetration depth to catch catapult/tunneling exploits
         if data.ncon > 0 and self.max_rigid_penetration_mm > 0.0:
             soft_ids = self._get_soft_geom_ids(model)
             for c_idx in range(data.ncon):
@@ -153,10 +148,6 @@ class PhysicsIntegrityGuard:
                 g1, g2 = int(con.geom1), int(con.geom2)
                 if g1 in soft_ids or g2 in soft_ids:
                     continue
-                b1, b2 = int(model.geom_bodyid[g1]), int(model.geom_bodyid[g2])
-                # Only check contacts involving rigid world/floor (body 0)
-                if (b1 == 0) == (b2 == 0):
-                    continue
                 pen_mm = -dist * 1000.0
                 self.report.max_rigid_penetration_mm_seen = max(
                     self.report.max_rigid_penetration_mm_seen,
@@ -165,7 +156,7 @@ class PhysicsIntegrityGuard:
                 if pen_mm > self.warn_rigid_penetration_mm and not self._pen_warned:
                     self._pen_warned = True
                     self.report.warnings.append(
-                        f"Elevated rigid ground penetration: {pen_mm:.1f} mm (> {self.warn_rigid_penetration_mm:.1f} mm) at t={data.time:.3f}s"
+                        f"Elevated rigid contact penetration: {pen_mm:.1f} mm (> {self.warn_rigid_penetration_mm:.1f} mm) at t={data.time:.3f}s"
                     )
                 if pen_mm > self.max_rigid_penetration_mm:
                     self.report.ok = False

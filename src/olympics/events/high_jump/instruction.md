@@ -22,6 +22,7 @@ Control a full-body 3D **Unitree G1 humanoid (43 DoF, with Dex3 hands)** to jump
 3. **`UNDER_BAR_FOUL`**: Any body collision geometry crosses the bar plane `x = 0.0 m` below the nominal bar height (`z < 0.45 m`).
 
 ## Scoring
-- **Raw metric**: Clean minimum vertical clearance height (`m`, higher is better) across all G1 body collision geometries as they cross the vertical bar plane `x = 0.0 m`, valid only if the crossbar remains intact on its pegs for `0.60 s` after landing.
-- **Medal thresholds**: Bronze `0.48 m`, Silver `0.68 m`, Gold `0.86 m`, World Record anchor `1.72 m`.
+- **Raw metric**: Clean minimum vertical clearance height (`m`, higher is better) across all G1 body collision geometries as they cross the vertical bar plane `x = 0.0 m`, valid only if the crossbar remains intact on its pegs for `0.60 s` after landing. The judge uses the union of world-axis-aligned collision boxes at both ends of each 2 ms step, in either crossing direction. Oblique limbs can yield conservative estimates.
+- **Medal thresholds** · Bronze `0.48 m` (400 pts), Silver `0.68 m` (650 pts), Gold `0.86 m` (850 pts), Benchmark anchor `2.45 m` (1000 pts).
+- Scores interpolate linearly between thresholds through Gold. Above Gold, scores follow a logarithmic curve up to 1200 points.
 - **Evaluation**: Best valid attempt across 5 seeds (1 nominal + 4 perturbed with initial position, yaw, and joint-angle jitter).

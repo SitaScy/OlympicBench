@@ -5,8 +5,17 @@ from __future__ import annotations
 import concurrent.futures
 import importlib
 import importlib.util
-import multiprocessing as mp
+import os
+import pickle
+import re
+import signal
+import socket
+import struct
+import subprocess
+import sys
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import Any
 
@@ -41,28 +50,128 @@ def load_policy_from_spec(spec: str) -> AthletePolicy:
     return policy
 
 
-def _policy_worker_loop(policy_spec: str, conn: Any) -> None:
-    """Isolated subprocess loop: policy NEVER sees MjModel or MjData."""
+_MAX_REPLY = 4096
+
+
+def _send(sock: socket.socket, data: bytes) -> None:
+    sock.sendall(struct.pack("!I", len(data)) + data)
+
+
+def _receive(sock: socket.socket, timeout: float, limit: int) -> bytes:
+    # One deadline includes a partial frame, not just the first available byte.
+    deadline = time.monotonic() + timeout
+
+    def read_exactly(n: int) -> bytes:
+        parts = bytearray()
+        while len(parts) < n:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("Incomplete policy message")
+            sock.settimeout(remaining)
+            chunk = sock.recv(n - len(parts))
+            if not chunk:
+                raise EOFError("Policy connection closed")
+            parts.extend(chunk)
+        return bytes(parts)
+
+    (size,) = struct.unpack("!I", read_exactly(4))
+    if size > limit:
+        raise ValueError("Oversized policy message")
+    return read_exactly(size)
+
+
+def _policy_worker_loop(policy_spec: str, sock: socket.socket) -> None:
+    """Only the worker unpickles data, exclusively from the trusted verifier."""
     try:
         policy = load_policy_from_spec(policy_spec)
-        conn.send(("ready", getattr(policy, "name", policy.__class__.__name__)))
+        _send(sock, b"N" + str(policy.name).encode()[:256])
         while True:
-            msg = conn.recv()
-            cmd = msg[0]
+            # A camera observation can exceed the OS socket buffer.
+            cmd, payload = pickle.loads(_receive(sock, 300.0, 128 * 1024 * 1024))
             if cmd == "reset":
-                policy.reset(msg[1])
-                conn.send(("ok", None))
+                policy.reset(payload)
+                _send(sock, b"R")
             elif cmd == "act":
-                t0 = time.perf_counter()
-                act = np.asarray(policy.act(msg[1]), dtype=np.float64)
-                dt_ms = (time.perf_counter() - t0) * 1000.0
-                conn.send(("act", act, dt_ms))
-            elif cmd == "close":
-                break
-    except Exception as exc:  # noqa: BLE001  # pragma: no cover - surfaced to parent
-        conn.send(("error", f"{type(exc).__name__}: {exc}"))
+                act = np.asarray(policy.act(payload), dtype=np.float64)
+                _send(sock, b"A" + act.tobytes())
+    except EOFError:
+        pass
+    except Exception as exc:  # noqa: BLE001
+        _send(sock, b"E" + f"{type(exc).__name__}: {exc}".encode()[: _MAX_REPLY - 1])
     finally:
-        conn.close()
+        sock.close()
+
+
+def _reply(sock: socket.socket, tag: bytes, timeout: float) -> bytes:
+    packet = _receive(sock, timeout, _MAX_REPLY)
+    if packet[:1] == b"E":
+        raise RuntimeError(packet[1:].decode(errors="replace"))
+    if packet[:1] != tag:
+        raise ValueError("Invalid policy response")
+    return packet[1:]
+
+
+def _start_worker(policy_spec: str, child: socket.socket) -> subprocess.Popen:
+    # Supply a new environment at exec, before Python starts. Clearing os.environ
+    # after spawn leaves the original secrets visible via /proc/self/environ.
+    env = {
+        k: os.environ[k]
+        for k in ("PATH", "SYSTEMROOT", "MUJOCO_GL", "PYOPENGL_PLATFORM")
+        if k in os.environ
+    }
+    env.update(OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1", MKL_NUM_THREADS="1")
+    options: dict[str, Any] = {}
+    if os.name == "posix":
+        options.update(pass_fds=(child.fileno(),), start_new_session=True, stdin=subprocess.DEVNULL)
+        if os.geteuid() == 0:
+            options.update(user=65534, group=65534, extra_groups=())
+        socket_expr = "socket.socket(fileno=int(sys.argv[3]))"
+    else:  # Windows passes a duplicated socket after creating the process.
+        options["stdin"] = subprocess.PIPE
+        socket_expr = "socket.fromshare(sys.stdin.buffer.read())"
+    bootstrap = (
+        "import socket, sys; sys.path.insert(0, sys.argv[1]); "
+        "from olympics.core.runner import _policy_worker_loop; "
+        f"_policy_worker_loop(sys.argv[2], {socket_expr})"
+    )
+    proc = subprocess.Popen(
+        [
+            sys.executable,
+            "-I",
+            "-B",
+            "-c",
+            bootstrap,
+            str(Path(__file__).resolve().parents[2]),
+            policy_spec,
+            str(child.fileno()),
+        ],
+        env=env,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        **options,
+    )
+    if os.name != "posix":
+        assert proc.stdin is not None
+        proc.stdin.write(child.share(proc.pid))
+        proc.stdin.close()
+    return proc
+
+
+@contextmanager
+def _worker_socket(policy_spec: str) -> Iterator[socket.socket]:
+    parent, child = socket.socketpair()
+    with parent:
+        with child:
+            proc = _start_worker(policy_spec, child)
+        try:
+            yield parent
+        finally:
+            with suppress(ProcessLookupError):
+                if os.name == "posix":
+                    os.killpg(proc.pid, signal.SIGKILL)
+                else:
+                    proc.kill()
+            proc.wait()
 
 
 def run_attempt(
@@ -102,63 +211,43 @@ def run_attempt_isolated(
     step_timeout_s: float = 2.0,
 ) -> tuple[str, AttemptResult]:
     """Run a single attempt with the policy isolated in a separate process."""
-    ctx = mp.get_context("spawn")
-    parent_conn, child_conn = ctx.Pipe()
-    proc = ctx.Process(target=_policy_worker_loop, args=(policy_spec, child_conn), daemon=True)
-    proc.start()
-    child_conn.close()
+    with _worker_socket(policy_spec) as sock:
+        try:
+            name = _reply(sock, b"N", 15.0).decode(errors="replace")
+            policy_name = re.sub(r"[^A-Za-z0-9._ -]", "_", name)[:128]
+            obs, meta = event.reset(seed=seed)
+            # Keep the seed in the verifier's attempt record only.
+            public_meta = {key: value for key, value in meta.items() if key != "seed"}
+            sock.settimeout(10.0)
+            _send(sock, pickle.dumps(("reset", public_meta), protocol=5))
+            _reply(sock, b"R", 10.0)
 
-    policy_name = policy_spec
-    try:
-        if not parent_conn.poll(15.0):
-            raise TimeoutError(f"Policy worker failed to start within 15s: {policy_spec}")
-        status = parent_conn.recv()
-        if status[0] == "error":
-            raise RuntimeError(f"Policy init error: {status[1]}")
-        policy_name = str(status[1])
-
-        obs, meta = event.reset(seed=seed)
-        parent_conn.send(("reset", meta))
-        if not parent_conn.poll(10.0):
-            raise TimeoutError("Policy reset timed out")
-        r_msg = parent_conn.recv()
-        if r_msg[0] == "error":
-            raise RuntimeError(f"Policy reset error: {r_msg[1]}")
-
-        if recorder is not None:
-            recorder.start(event)
-            recorder.capture(event)
-
-        done = False
-        while not done:
-            parent_conn.send(("act", obs))
-            if not parent_conn.poll(step_timeout_s):
-                event.guard.report.ok = False
-                event.guard.report.errors.append(
-                    f"Isolated policy worker hung > {step_timeout_s}s"
-                )
-                break
-            reply = parent_conn.recv()
-            if reply[0] == "error":
-                event.guard.report.ok = False
-                event.guard.report.errors.append(f"Policy runtime error: {reply[1]}")
-                break
-            _, action, dt_ms = reply
-            obs, done, _ = event.step(action, policy_elapsed_ms=float(dt_ms))
             if recorder is not None:
+                recorder.start(event)
                 recorder.capture(event)
 
-        try:
-            parent_conn.send(("close", None))
-        except OSError:
-            pass
-        return policy_name, event.finalize()
-    finally:
-        event.close()
-        parent_conn.close()
-        proc.join(timeout=2.0)
-        if proc.is_alive():
-            proc.terminate()
+            done = False
+            while not done:
+                try:
+                    payload = pickle.dumps(("act", obs), protocol=5)
+                    sock.settimeout(step_timeout_s)
+                    start = time.perf_counter()
+                    _send(sock, payload)
+                    remaining = step_timeout_s - (time.perf_counter() - start)
+                    reply = _reply(sock, b"A", remaining)
+                    dt_ms = (time.perf_counter() - start) * 1000.0
+                    # No pickle or object dtype in the worker-to-verifier direction.
+                    action = np.frombuffer(reply, dtype=np.float64)
+                except (OSError, EOFError, RuntimeError, ValueError) as exc:
+                    event.guard.report.ok = False
+                    event.guard.report.errors.append(f"Policy runtime error: {exc}")
+                    break
+                obs, done, _ = event.step(action, policy_elapsed_ms=dt_ms)
+                if recorder is not None:
+                    recorder.capture(event)
+            return policy_name, event.finalize()
+        finally:
+            event.close()
 
 
 def evaluate_event(
@@ -167,22 +256,26 @@ def evaluate_event(
     seeds: tuple[int, ...] | list[int] | None = None,
     isolated: bool = False,
     video_dir: str | Path | None = None,
-    max_workers: int = 2,
+    max_workers: int = 1,
     sensor_mode: str | SensorConfig | None = None,
 ) -> EventResult:
     """Evaluate a policy across all configured seeds for an event.
 
     When `isolated=True` and `video_dir is None` with multiple seeds, executes up to
-    `max_workers` (default 2) independent subprocesses concurrently for ~2x speedup
-    while preserving deterministic per-seed ordering and bit-exact physics.
+    `max_workers` independent subprocesses, preserving per-seed ordering.
+    The default is one worker to fit the two-CPU Harbor environment.
     """
     event = make_event(event_id, sensor_config=sensor_mode)
     run_seeds = tuple(seeds) if seeds is not None else event.META.eval_seeds
-    policy_name = policy if isinstance(policy, str) else getattr(policy, "name", policy.__class__.__name__)
+    policy_name = (
+        policy if isinstance(policy, str) else getattr(policy, "name", policy.__class__.__name__)
+    )
 
     if isolated and video_dir is None and len(run_seeds) > 1 and max_workers > 1:
         if not isinstance(policy, str):
-            raise ValueError("isolated=True requires a policy spec string '<module_or_file>:<Class>'")
+            raise ValueError(
+                "isolated=True requires a policy spec string '<module_or_file>:<Class>'"
+            )
         workers = min(max_workers, len(run_seeds))
 
         def _eval_one(seed: int) -> tuple[str, AttemptResult]:
@@ -204,7 +297,9 @@ def evaluate_event(
 
         if isolated:
             if not isinstance(policy, str):
-                raise ValueError("isolated=True requires a policy spec string '<module_or_file>:<Class>'")
+                raise ValueError(
+                    "isolated=True requires a policy spec string '<module_or_file>:<Class>'"
+                )
             policy_name, res = run_attempt_isolated(event, policy, seed=seed, recorder=rec)
         else:
             pol_obj = load_policy_from_spec(policy) if isinstance(policy, str) else policy

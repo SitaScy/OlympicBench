@@ -8,22 +8,23 @@ import mujoco
 import numpy as np
 
 from olympics.core.base_event import AttemptResult, BaseOlympicEvent, EventMeta
-from olympics.core.physics_hooks import HydrodynamicsHook
 from olympics.core.robot_loader import (
     G1_NU,
     add_lookat_camera,
     add_standard_stadium_lighting,
+    g1_joint_indices,
     get_g1_base_obs,
     load_g1_spec,
     reset_g1_pose,
 )
+from olympics.core.swim import SwimHydrodynamics
 
 POOL_LENGTH = 25.0  # Official short-course 25m pool (x = 0.0 to x = 25.0)
 LANE_WIDTH = 2.5  # Official 2.5m lane width (y in [-1.25, +1.25])
 LANE_HALF_WIDTH = LANE_WIDTH * 0.5
 WATER_Z = 1.40  # Water surface height above pool floor (z = 0.0)
-START_WALL_X = -0.30
-START_X = 0.80  # Initial prone pelvis X position
+START_WALL_X = -2.0  # staging area behind the timed start
+START_X = 0.0  # leading eligible touch point at reset
 START_Z = 1.35  # Initial prone pelvis Z position near water surface
 BOTTOM_FOUL_Z = 0.25  # Pool-bottom push/walk foul height threshold
 FINISH_GLIDE_S = 0.25  # Brief post-touch glide before terminating replay
@@ -50,7 +51,6 @@ class SwimmingEvent(BaseOlympicEvent):
         max_episode_seconds=45.0,
         control_dt=0.02,
         physics_dt=0.002,
-        n_attempts=3,
         nominal_seed=0,
         eval_seeds=(0, 101, 202, 303, 404),
         bronze_threshold=26.5,
@@ -67,16 +67,7 @@ class SwimmingEvent(BaseOlympicEvent):
     def __init__(self) -> None:
         super().__init__()
         self.current_vec: np.ndarray = np.zeros(3, dtype=np.float64)
-        self.hydro = HydrodynamicsHook(
-            water_z=WATER_Z,
-            water_x_range=(-0.5, 25.5),
-            water_y_range=(-2.0, 2.0),
-            water_density=10.0,
-            buoyancy_ratio=1.12,
-            linear_damping=0.06,
-            angular_damping=0.80,
-            current_vec=(0.0, 0.0, 0.0),
-        )
+        self.hydro: SwimHydrodynamics
         self.finish_time: float | None = None
         self.first_foul_time: float | None = None
         self.max_x: float = START_X
@@ -86,12 +77,6 @@ class SwimmingEvent(BaseOlympicEvent):
         # Cached MuJoCo IDs populated on reset for fast substep evaluation
         self._torso_id: int = -1
         self._pelvis_id: int = -1
-        self._lelbow_id: int = -1
-        self._relbow_id: int = -1
-        self._lwrist_id: int = -1
-        self._rwrist_id: int = -1
-        self._lankle_id: int = -1
-        self._rankle_id: int = -1
         self._lpalm_sid: int = -1
         self._rpalm_sid: int = -1
         self._head_sid: int = -1
@@ -327,19 +312,8 @@ class SwimmingEvent(BaseOlympicEvent):
             dyaw = float(rng.uniform(-0.025, 0.025))
             j_noise = 0.008
 
-        self.hydro = HydrodynamicsHook(
-            water_z=WATER_Z,
-            water_x_range=(-0.5, 25.5),
-            water_y_range=(-2.0, 2.0),
-            water_density=10.0,
-            buoyancy_ratio=1.12,
-            linear_damping=0.06,
-            angular_damping=0.80,
-            current_vec=(
-                float(self.current_vec[0]),
-                float(self.current_vec[1]),
-                float(self.current_vec[2]),
-            ),
+        self.hydro = SwimHydrodynamics(
+            model, WATER_Z, (START_WALL_X, POOL_LENGTH + 0.5), (-2.0, 2.0), self.current_vec
         )
 
         reset_g1_pose(model, data, xy=(START_X, dy), z=START_Z, yaw=0.0)
@@ -362,19 +336,13 @@ class SwimmingEvent(BaseOlympicEvent):
         high = model.actuator_ctrlrange[:G1_NU, 1]
         q_init = np.clip(q_init, low, high)
 
-        data.qpos[7 : 7 + G1_NU] = q_init
+        data.qpos[g1_joint_indices(model)[0]] = q_init
         data.qvel[:] = 0.0
         data.ctrl[:G1_NU] = q_init
 
         # Cache MuJoCo body & site IDs
         self._torso_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "torso_link")
         self._pelvis_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "pelvis")
-        self._lelbow_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "left_elbow_link")
-        self._relbow_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "right_elbow_link")
-        self._lwrist_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "left_wrist_yaw_link")
-        self._rwrist_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "right_wrist_yaw_link")
-        self._lankle_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "left_ankle_roll_link")
-        self._rankle_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "right_ankle_roll_link")
         self._lpalm_sid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_SITE, "left_palm")
         self._rpalm_sid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_SITE, "right_palm")
         self._head_sid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_SITE, "head_top")
@@ -382,16 +350,13 @@ class SwimmingEvent(BaseOlympicEvent):
         self.finish_time = None
         self.first_foul_time = None
         mujoco.mj_forward(model, data)
+        # Align the foremost eligible point, rather than the pelvis, to x=0.
+        data.qpos[0] -= self._reach_x(data)
+        mujoco.mj_forward(model, data)
         self._start_reach_x = self._reach_x(data)
         self.max_x = self._start_reach_x
         self.max_abs_y = abs(dy)
         self.min_body_z = START_Z
-
-    def _submersion(self, pos_z: float) -> float:
-        depth = WATER_Z - pos_z
-        if depth <= -0.06:
-            return 0.0
-        return float(np.clip((depth + 0.06) / 0.12, 0.0, 1.0))
 
     def _reach_x(self, data: mujoco.MjData) -> float:
         xs = [float(data.xpos[self._torso_id][0])]
@@ -401,105 +366,7 @@ class SwimmingEvent(BaseOlympicEvent):
         return max(xs)
 
     def pre_substep(self, model: mujoco.MjModel, data: mujoco.MjData, action: np.ndarray) -> None:
-        # 1. Core buoyancy, pool current, and hull drag via shared HydrodynamicsHook
         self.hydro.apply(model, data)
-
-        # 2. Swimming-specific blade-element paddle drag, oscillating-fin kick thrust,
-        #    and gentle hydrostatic metacentric stability (all strictly physical & policy-agnostic)
-        r_torso = data.xmat[self._torso_id].reshape(3, 3)
-        heading = r_torso[:, 2].copy()
-        chest = r_torso[:, 0].copy()
-        subm_torso = self._submersion(float(data.xipos[self._torso_id][2]))
-
-        if subm_torso > 0.0:
-            # Hydrostatic roll righting (dorsal lung buoyancy relative to spine)
-            down = np.array([0.0, 0.0, -1.0], dtype=np.float64)
-            desired_chest = down - float(np.dot(down, heading)) * heading
-            dn = float(np.linalg.norm(desired_chest))
-            if dn > 0.2:
-                desired_chest /= dn
-                data.xfrc_applied[self._torso_id, 3:6] += (
-                    8.0 * subm_torso * np.cross(chest, desired_chest)
-                )
-            # Hydrostatic longitudinal pitch-righting moment: strong against pitching vertical nose-up
-            # during deep underwater arm pulls, lighter nose-down so deliberate diving reaches pool floor
-            h_horiz = np.array([heading[0], heading[1], 0.0], dtype=np.float64)
-            hh = float(np.linalg.norm(h_horiz))
-            if hh > 0.25:
-                h_horiz /= hh
-                k_pitch = 18.0 if heading[2] >= 0.0 else 2.0
-                data.xfrc_applied[self._torso_id, 3:6] += (
-                    k_pitch * subm_torso * np.cross(heading, h_horiz)
-                )
-            # Rotational fluid damping on heavy trunk bodies
-            for bid, k_ang in ((self._torso_id, 4.5), (self._pelvis_id, 3.0)):
-                subm = self._submersion(float(data.xipos[bid][2]))
-                data.xfrc_applied[bid, 3:6] += -k_ang * subm * data.cvel[bid, 0:3]
-
-        # Hand/forearm anisotropic blade-element paddle propulsion/drag using TRUE world-frame wrist velocity.
-        # Sweeping a submerged hand backward (-heading) relative to the water produces real forward thrust
-        # transmitted through the shoulder girdle to the trunk (scaled so G1's 25 Nm shoulder motors feel
-        # realistic fluid loading without artificially stalling), while underwater forward sweep incurs drag
-        # so above-water recovery (subm == 0) yields zero recovery drag.
-        vel6 = np.zeros(6, dtype=np.float64)
-        for sample_bid, apply_bid in (
-            (self._lwrist_id, self._lelbow_id),
-            (self._rwrist_id, self._relbow_id),
-        ):
-            subm = self._submersion(float(data.xipos[sample_bid][2]))
-            if subm <= 0.0:
-                continue
-            mujoco.mj_objectVelocity(model, data, mujoco.mjtObj.mjOBJ_XBODY, sample_bid, vel6, 0)
-            v_rel = vel6[3:6] - self.current_vec
-            v_along = float(np.dot(v_rel, heading))
-            v_trans = v_rel - v_along * heading
-            if v_along < 0.0:
-                # Backward underwater power pull -> forward propulsive thrust (unsteady blade-element + added mass)
-                v_pull = -v_along
-                f_along = min(165.0, subm * (175.0 * v_pull + 270.0 * v_pull * v_pull))
-            else:
-                # Forward underwater motion -> hydrodynamic drag (feathered hand edge)
-                f_along = -min(65.0, 40.0 * subm * v_along * v_along)
-            f_trans = -8.0 * subm * v_trans
-            fn_t = float(np.linalg.norm(f_trans))
-            if fn_t > 20.0:
-                f_trans = f_trans * (20.0 / fn_t)
-            # 20% local limb fluid loading + 80% net shoulder-transmitted propulsive reaction on torso
-            data.xfrc_applied[apply_bid, 0:3] += 0.20 * f_along * heading + f_trans
-            data.xfrc_applied[self._torso_id, 0:3] += 0.80 * f_along * heading
-
-        # Surface wave-making & quadratic hull drag on trunk (enforces realistic Froude hull-speed barrier)
-        pel6 = np.zeros(6, dtype=np.float64)
-        mujoco.mj_objectVelocity(model, data, mujoco.mjtObj.mjOBJ_XBODY, self._pelvis_id, pel6, 0)
-        w_pel = pel6[0:3]
-        v_pel = pel6[3:6]
-        p_pel = data.xipos[self._pelvis_id]
-        v_body_rel = v_pel - self.current_vec
-        v_fwd = max(0.0, float(np.dot(v_body_rel, heading)))
-        if subm_torso > 0.0 and v_fwd > 1e-4:
-            # Quadratic form drag + cubic Froude surface-wave resistance above 1.55 m/s
-            excess_v = max(0.0, v_fwd - 1.55)
-            f_wave = subm_torso * (6.0 * v_fwd * v_fwd + 40.0 * excess_v * excess_v * excess_v)
-            data.xfrc_applied[self._torso_id, 0:3] -= min(450.0, f_wave) * heading
-
-        # Oscillating-fin foot kick hydrofoil thrust (Lighthill elongated-body propulsion with Strouhal slip decay)
-        # Forward efficiency decays linearly to zero at the physical kick-only jet speed ceiling (1.40 m/s),
-        # preventing high-frequency micro-chatter from beating coordinated freestyle arm-pull propulsion.
-        v_kick_max = 1.40
-        strouhal_slip = max(0.0, 1.0 - v_fwd / v_kick_max)
-        if strouhal_slip > 0.0:
-            for sample_bid in (self._lankle_id, self._rankle_id):
-                pos = data.xipos[sample_bid]
-                subm = self._submersion(float(pos[2]))
-                if subm <= 0.0:
-                    continue
-                mujoco.mj_objectVelocity(model, data, mujoco.mjtObj.mjOBJ_XBODY, sample_bid, vel6, 0)
-                v_rigid = v_pel + np.cross(w_pel, pos - p_pel)
-                v_kick = vel6[3:6] - v_rigid
-                v_perp = v_kick - float(np.dot(v_kick, heading)) * heading
-                v_perp_sq = float(np.dot(v_perp, v_perp))
-                thrust = min(32.0, 65.0 * subm * v_perp_sq) * strouhal_slip
-                data.xfrc_applied[self._pelvis_id, 0:3] += thrust * heading
 
     def post_substep(self, model: mujoco.MjModel, data: mujoco.MjData) -> None:
         pelvis_y = float(data.xpos[self._pelvis_id][1])
@@ -574,7 +441,7 @@ class SwimmingEvent(BaseOlympicEvent):
 
         valid = (not self.has_foul()) and (self.finish_time is not None)
         raw_score = round(self.finish_time, 4) if (valid and self.finish_time is not None) else float("inf")
-        avg_speed = (POOL_LENGTH - START_X) / self.finish_time if self.finish_time else 0.0
+        avg_speed = POOL_LENGTH / self.finish_time if self.finish_time else 0.0
         disqualifying_fouls = {"LANE_FOUL", "BOTTOM_WALK_FOUL"}
         has_dq_foul = any(f.code in disqualifying_fouls for f in self.fouls)
         start_rx = getattr(self, "_start_reach_x", START_X + 0.6)

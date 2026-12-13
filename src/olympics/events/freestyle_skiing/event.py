@@ -3,16 +3,18 @@
 from __future__ import annotations
 
 import math
+from collections import deque
 
 import mujoco
 import numpy as np
 
 from olympics.core.base_event import AttemptResult, BaseOlympicEvent, EventMeta
-from olympics.core.physics_hooks import WindField
+from olympics.core.physics_hooks import WindField, body_velocity
 from olympics.core.robot_loader import (
     G1_NU,
     add_lookat_camera,
     add_standard_stadium_lighting,
+    g1_joint_indices,
     get_g1_base_obs,
     get_g1_stand_ctrl,
     load_g1_spec,
@@ -59,6 +61,7 @@ ZC_LOW = LAND_TRANS_R
 X_RUNOUT_START = XC_LOW
 
 POST_LANDING_SETTLE_S = 0.60  # Official upright ride-out settle window (s)
+STYLE_HOLD_S = 0.15
 MIN_AIR_DURATION_S = 0.20  # Minimum airborne time to distinguish real jump from bump
 PELVIS_STAND_OFFSET = 0.822  # Nominal normal clearance of pelvis above snow on twin-tip skis (m)
 
@@ -220,7 +223,6 @@ class FreestyleSkiingEvent(BaseOlympicEvent):
         max_episode_seconds=7.0,
         control_dt=0.02,
         physics_dt=0.002,
-        n_attempts=3,
         nominal_seed=0,
         eval_seeds=(0, 101, 202, 303, 404),
         bronze_threshold=42.0,
@@ -401,17 +403,18 @@ class FreestyleSkiingEvent(BaseOlympicEvent):
             pole.contype = 0
             pole.conaffinity = 0
 
-        # 4. Cushioned packed-snow landing slope (`snow_landing_pad`)
+        # 4. Cushioned packed-snow landing slope (`snow_landing_slope`)
         g_land = _add_ramp_segment(
             spec,
-            "snow_landing_pad",
+            "snow_landing_slope",
             LAND_START_X,
             LAND_START_Z,
             X_LAND_STRAIGHT_END,
             Z_LAND_TRANS_TOP,
             mu=mu,
         )
-        g_land.solref = [0.014, 1.0]
+        g_land.solref = [0.005, 1.0]
+        g_land.priority = 2
         g_land.solimp = [0.88, 0.96, 0.003, 0.5, 2.0]
         _add_boundary_stripe(
             spec,
@@ -554,7 +557,7 @@ class FreestyleSkiingEvent(BaseOlympicEvent):
         if j_noise > 0.0:
             q_j = q_j + rng.normal(0.0, j_noise, size=G1_NU)
         q_j = np.clip(q_j, low, high)
-        data.qpos[7 : 7 + G1_NU] = q_j
+        data.qpos[g1_joint_indices(model)[0]] = q_j
         data.qvel[:] = 0.0
         data.ctrl[:G1_NU] = q_j
 
@@ -592,6 +595,8 @@ class FreestyleSkiingEvent(BaseOlympicEvent):
         self.max_abs_y_m = abs(dy)
         self.landing_x_m = None
         self._settle_tilts_deg = []
+        self._settle_max_y = 0.0
+        self._style_window = deque(maxlen=math.ceil(STYLE_HOLD_S / model.opt.timestep))
 
     def apply_action(self, model: mujoco.MjModel, data: mujoco.MjData, action: np.ndarray) -> None:
         data.ctrl[:G1_NU] = action[:G1_NU]
@@ -604,7 +609,7 @@ class FreestyleSkiingEvent(BaseOlympicEvent):
             rot = data.xmat[bid].reshape(3, 3)
             ski_lat = rot[:, 1]
             ski_norm = rot[:, 2]
-            vel = data.cvel[bid, 3:6]
+            vel = body_velocity(self.model, data, bid)[3:]
             omega = data.cvel[bid, 0:3]
             v_lat = float(np.dot(vel, ski_lat))
             f_lat = float(np.clip(-25.0 * math.tanh(v_lat / 1.5) - 5.0 * v_lat, -48.0, 48.0))
@@ -615,7 +620,7 @@ class FreestyleSkiingEvent(BaseOlympicEvent):
 
         # 2. Aerodynamic drag + deterministic per-seed wind field at pelvis
         w_vec = self._wind.sample(float(data.time))
-        v_rel = data.cvel[self._pelvis_bid, 3:6] - w_vec
+        v_rel = body_velocity(model, data, self._pelvis_bid)[3:] - w_vec
         spd = float(np.linalg.norm(v_rel))
         if spd > 1e-3:
             data.xfrc_applied[self._pelvis_bid, 0:3] += -0.5 * AIR_DENSITY * AERO_CD_AREA * spd * v_rel
@@ -635,6 +640,7 @@ class FreestyleSkiingEvent(BaseOlympicEvent):
                 f"Lateral drift |y|={abs(float(py)):.2f}m exceeded {COURSE_HALF_WIDTH:.1f}m boundary",
             )
 
+        on_deck = False
         # Inspect world-body contacts to distinguish clean ski glide vs non-ski crash
         l_con = False
         r_con = False
@@ -645,6 +651,9 @@ class FreestyleSkiingEvent(BaseOlympicEvent):
             if (b1 == 0) == (b2 == 0):
                 continue
             rb = b2 if b1 == 0 else b1
+            if rb in (self._lfoot_bid, self._rfoot_bid) and con.pos[0] >= LAND_START_X:
+                world_id = con.geom1 if b1 == 0 else con.geom2
+                on_deck |= model.geom(world_id).name.startswith(("snow_landing_", "snow_trans_low_"))
             if rb == self._lfoot_bid:
                 l_con = True
             elif rb == self._rfoot_bid:
@@ -682,21 +691,26 @@ class FreestyleSkiingEvent(BaseOlympicEvent):
             foot_height = min(float(lf[2]), float(rf[2])) - Z_LIP
             self.peak_air_height_m = max(self.peak_air_height_m, foot_height)
 
-            om = data.cvel[self._torso_bid, 0:3]
-            self.air_pitch_rad += abs(float(om[1])) * dt
-            self.air_yaw_rad += abs(float(om[2])) * dt
+            # Integrate signed pelvis rotation about fixed world axes.
+            # Reversals cancel; rotating the upper torso alone earns no points.
+            om = data.cvel[self._pelvis_bid, 0:3]
+            self.air_pitch_rad += float(om[1]) * dt
+            self.air_yaw_rad += float(om[2]) * dt
 
             lp = data.site_xpos[self._lpalm_sid]
             rp = data.site_xpos[self._rpalm_sid]
             d_grab = min(float(np.linalg.norm(lp - lf)), float(np.linalg.norm(rp - rf)))
-            self.min_grab_dist_m = min(self.min_grab_dist_m, d_grab)
+            avg_knee = 0.5 * (data.qpos[self._lknee_qpos_idx] + data.qpos[self._rknee_qpos_idx])
+            self._style_window.append((d_grab, float(avg_knee)))
+            if len(self._style_window) == self._style_window.maxlen:
+                # Best distance / tuck maintained throughout any 150 ms interval.
+                grabs, knees = zip(*self._style_window)
+                self.min_grab_dist_m = min(self.min_grab_dist_m, max(grabs))
+                self.max_air_knee_rad = max(self.max_air_knee_rad, min(knees))
 
-            if self._lknee_qpos_idx >= 0 and self._rknee_qpos_idx >= 0:
-                avg_knee = 0.5 * (float(data.qpos[self._lknee_qpos_idx]) + float(data.qpos[self._rknee_qpos_idx]))
-                self.max_air_knee_rad = max(self.max_air_knee_rad, avg_knee)
-
-            # Touchdown detection on landing deck after real flight duration
-            if ski_contact and self.takeoff_time is not None and (t - self.takeoff_time) > MIN_AIR_DURATION_S:
+            if ski_contact and self.takeoff_time is not None:
+                if not on_deck or px < LAND_START_X or t - self.takeoff_time < MIN_AIR_DURATION_S:
+                    self.record_foul("GAP_FOUL", "First ski contact fell short of a legal landing")
                 self.landed = True
                 self.landing_time = t
                 self.landing_x_m = float(px)
@@ -708,6 +722,7 @@ class FreestyleSkiingEvent(BaseOlympicEvent):
             up_t = data.xmat[self._torso_bid].reshape(3, 3)[:, 2]
             tilt_deg = math.degrees(math.acos(float(np.clip(float(np.dot(up_t, n_w)), -1.0, 1.0))))
             self._settle_tilts_deg.append(tilt_deg)
+            self._settle_max_y = max(self._settle_max_y, abs(float(py)))
             if tilt_deg > 80.0:
                 if not self.crashed:
                     self.crashed = True
@@ -757,7 +772,7 @@ class FreestyleSkiingEvent(BaseOlympicEvent):
             phase = "AIRBORNE"
         else:
             phase = "IN-RUN"
-        rot_deg = math.degrees(self.air_pitch_rad + self.air_yaw_rad)
+        rot_deg = math.degrees(math.hypot(self.air_pitch_rad, self.air_yaw_rad))
         return [
             f"phase={phase} | air_h=+{self.peak_air_height_m:.2f}m | rot={rot_deg:.0f}deg | mu={self._snow_mu:.3f}"
         ]
@@ -783,7 +798,7 @@ class FreestyleSkiingEvent(BaseOlympicEvent):
 
         air_yaw_deg = math.degrees(self.air_yaw_rad)
         air_pitch_deg = math.degrees(self.air_pitch_rad)
-        air_rotation_deg = air_yaw_deg + air_pitch_deg
+        air_rotation_deg = math.hypot(air_yaw_deg, air_pitch_deg)
         settle_mean_tilt = float(np.mean(self._settle_tilts_deg)) if self._settle_tilts_deg else 90.0
 
         valid = (
@@ -800,7 +815,7 @@ class FreestyleSkiingEvent(BaseOlympicEvent):
             min_grab_dist_m=self.min_grab_dist_m,
             max_air_knee_rad=self.max_air_knee_rad,
             settle_mean_tilt_deg=settle_mean_tilt,
-            max_abs_y_m=self.max_abs_y_m,
+            max_abs_y_m=self._settle_max_y,
         )
         raw_score = breakdown["total_pts"] if valid else 0.0
         air_time_s = (
@@ -808,6 +823,14 @@ class FreestyleSkiingEvent(BaseOlympicEvent):
             if (self.takeoff_time is not None and self.landing_time is not None)
             else 0.0
         )
+
+        # Partial credit only after launch, with no boundary or gap violation.
+        progress = 0.0
+        if self.taken_off and not self.out_of_bounds and not any(f.code == "GAP_FOUL" for f in self.fouls):
+            progress = 0.5
+            if self.landed and self.landing_time is not None and self.landing_x_m >= LAND_START_X:
+                ride = max(0.0, (self.crash_time or t) - self.landing_time)
+                progress = min(0.99, 0.75 + 0.25 * ride / POST_LANDING_SETTLE_S)
 
         return AttemptResult(
             event_id=self.META.event_id,
@@ -817,7 +840,7 @@ class FreestyleSkiingEvent(BaseOlympicEvent):
             unit=self.META.unit,
             higher_is_better=self.META.higher_is_better,
             fouls=list(self.fouls),
-            partial_progress=0.0,
+            partial_progress=1.0 if valid else round(progress, 4),
             metrics={
                 "snow_mu": round(self._snow_mu, 4),
                 "taken_off": self.taken_off,
@@ -830,6 +853,7 @@ class FreestyleSkiingEvent(BaseOlympicEvent):
                 "min_grab_dist_m": round(self.min_grab_dist_m, 3) if self.min_grab_dist_m < 9.0 else None,
                 "max_air_knee_rad": round(self.max_air_knee_rad, 3),
                 "settle_mean_tilt_deg": round(settle_mean_tilt, 1),
+                "settle_max_abs_y_m": round(self._settle_max_y, 3),
                 "max_abs_y_m": round(self.max_abs_y_m, 3),
                 "landing_x_m": round(self.landing_x_m, 2) if self.landing_x_m is not None else None,
                 "score_breakdown": breakdown if valid else None,

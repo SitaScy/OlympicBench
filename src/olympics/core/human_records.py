@@ -1,7 +1,7 @@
-"""Official certified human World Records, Olympic Records, and Paris 2024 Gold marks.
+"""Historical human marks and benchmark course estimates.
 
 Provides transparent side-by-side comparison between 3D full-body Unitree G1 (43-DoF)
-AI agents and certified human athletes across all 13 OlympicBench events.
+AI agents and historical reference marks across all 19 OlympicBench events.
 """
 
 from __future__ import annotations
@@ -259,16 +259,16 @@ HUMAN_RECORDS: dict[str, HumanEventRecord] = {
     ),
     "alpine_skiing": HumanEventRecord(
         event_id="alpine_skiing",
-        official_event_name="Alpine Skiing Slalom (Single Run)",
+        official_event_name="Alpine Skiing Slalom (two-run Olympic result)",
         governing_body="FIS",
         unit="s",
         higher_is_better=False,
-        mens_wr=CertifiedMark(48.10, "48.10 s (~12.5 m/s, 600 m run)", "Clément Noël (FRA)", 2022, "Beijing Olympics"),
-        mens_or=CertifiedMark(48.10, "48.10 s (1:44.09 two-run)", "Clément Noël (FRA)", 2022, "Beijing Olympics"),
-        womens_wr=CertifiedMark(49.55, "49.55 s (1:44.98 two-run)", "Petra Vlhová (SVK)", 2022, "Beijing Olympics"),
-        paris_2024_mens_gold=CertifiedMark(48.10, "48.10 s (Beijing 2022 Gold)", "Clément Noël (FRA)", 2022, "Beijing Olympics"),
+        mens_wr=CertifiedMark(104.09, "1:44.09 (54.30 + 49.79 s)", "Clément Noël (FRA)", 2022, "Beijing Olympics"),
+        mens_or=CertifiedMark(104.09, "1:44.09 (two runs)", "Clément Noël (FRA)", 2022, "Beijing Olympics"),
+        womens_wr=CertifiedMark(104.98, "1:44.98 (two runs)", "Petra Vlhová (SVK)", 2022, "Beijing Olympics"),
+        paris_2024_mens_gold=CertifiedMark(104.09, "1:44.09 (Beijing 2022 Gold)", "Clément Noël (FRA)", 2022, "Beijing Olympics"),
         course_equiv_human_wr=5.20,
-        course_equiv_note="Standing-start 44 m (5-gate) slalom split equivalent of Olympic Gold slalom pace (~5.20 s incl. start acceleration)",
+        course_equiv_note="44 m, five gates. 5.20 s is a benchmark estimate, not an Olympic split.",
         scaled_course_label="Alpine Skiing Slalom (44m / 5 gates, G1-scaled)",
     ),
     "golf_drive": HumanEventRecord(
@@ -283,7 +283,7 @@ HUMAN_RECORDS: dict[str, HumanEventRecord] = {
         paris_2024_mens_gold=CertifiedMark(284.4, "284.4 m (311 yd avg)", "Scottie Scheffler (USA)", 2024, "Paris Olympics"),
         course_equiv_human_wr=320.0,
         course_equiv_note="Fairway carry distance comparison (elite human ~320 m carry vs G1 0.82 m torque-scaled driver with 45.9 g ball)",
-        scaled_course_label="Golf Long Drive (24m Fairway Carry)",
+        scaled_course_label="Golf Long Drive (carry on a 24 m wide fairway)",
     ),
     "shooting_pistol": HumanEventRecord(
         event_id="shooting_pistol",
@@ -296,20 +296,22 @@ HUMAN_RECORDS: dict[str, HumanEventRecord] = {
         womens_wr=CertifiedMark(246.9, "246.9 pts (24-shot final)", "Zorana Arunovic (SRB)", 2017, "Maribor"),
         paris_2024_mens_gold=CertifiedMark(240.9, "240.9 pts (24-shot final)", "Xie Yu (CHN)", 2024, "Paris Olympics"),
         course_equiv_human_wr=51.35,
-        course_equiv_note="5-shot series equivalent of 246.5/24 ISSF Finals WR (10.27 pts/shot -> 51.35 pts; 5-shot max 54.5 pts)",
-        scaled_course_label="10m Air Pistol (5-shot ISSF decimal series)",
+        course_equiv_note="Illustrative pro rata score only. Enlarged simulation zones prevent direct comparison.",
+        scaled_course_label="10m Air Pistol (simulated series, enlarged scoring zones)",
     ),
 }
 
 
 def compare_agent_to_human(event_id: str, agent_raw: float | None, valid: bool = True) -> dict[str, Any]:
-    """Compare an agent's raw physical mark against the certified human World Record."""
+    """Return course-relative indices. Judged scores have no physical length scale."""
     rec = HUMAN_RECORDS.get(event_id)
     if rec is None:
         return {"known": False}
+    comparable = rec.unit != "pts"
     if not valid or agent_raw is None or agent_raw <= 0.0 or agent_raw == float("inf"):
         return {
             "known": True,
+            "comparable": comparable,
             "scaled_course_label": rec.scaled_course_label or rec.official_event_name,
             "human_wr_display": rec.mens_wr.display,
             "human_wr_athlete": rec.mens_wr.athlete,
@@ -322,7 +324,7 @@ def compare_agent_to_human(event_id: str, agent_raw: float | None, valid: bool =
 
     if rec.higher_is_better:
         pct = 100.0 * (agent_raw / rec.course_equiv_human_wr)
-        stature_pct = pct * STATURE_SCALE
+        stature_pct = pct * STATURE_SCALE if rec.unit == "m" and event_id != "ski_jumping" else pct
         beats = agent_raw >= rec.course_equiv_human_wr
     else:
         # For timed events, speed ratio = human_time / agent_time
@@ -333,6 +335,7 @@ def compare_agent_to_human(event_id: str, agent_raw: float | None, valid: bool =
 
     return {
         "known": True,
+        "comparable": comparable,
         "scaled_course_label": rec.scaled_course_label or rec.official_event_name,
         "human_wr_display": rec.mens_wr.display,
         "human_wr_athlete": rec.mens_wr.athlete,
@@ -341,7 +344,7 @@ def compare_agent_to_human(event_id: str, agent_raw: float | None, valid: bool =
         "course_equiv_wr": rec.course_equiv_human_wr,
         "pct_of_human_wr": round(pct, 1),
         "stature_scaled_pct": round(stature_pct, 1),
-        "beats_human_course_wr": bool(beats),
+        "beats_human_course_wr": bool(comparable and beats),
     }
 
 

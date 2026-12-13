@@ -23,7 +23,12 @@ class NaivePolicy(AthletePolicy):
     def act(self, obs: dict[str, np.ndarray]) -> np.ndarray:
         assert self.helper is not None
         t = float(obs["time"][0])
-        base = self.helper.stand_action.copy()
+        # The swing starts with neutral shoulders and an open right thumb.
+        base = self.helper.set_joints(
+            self.helper.stand_action,
+            {"left_shoulder_pitch_joint": 0.0, "right_shoulder_pitch_joint": 0.0,
+             "right_hand_thumb_1_joint": 0.724312},
+        )
 
         # Simple stationary arm draw-back & forward sling (no crouch or full-body rotary drive)
         back = self.helper.set_joints(

@@ -37,22 +37,22 @@ class NaivePolicy(AthletePolicy):
         back = self.helper.set_joints(
             base,
             {
-                "waist_yaw_joint": -0.34,
-                "waist_pitch_joint": -0.08,
-                "right_shoulder_pitch_joint": 0.40,
-                "right_elbow_joint": 1.00,
+                "waist_yaw_joint": -0.32,
+                "waist_pitch_joint": -0.09,
+                "right_shoulder_pitch_joint": 0.42,
+                "right_elbow_joint": 0.98,
                 "left_shoulder_pitch_joint": -0.30,
             },
         )
         fwd = self.helper.set_joints(
             base,
             {
-                "waist_yaw_joint": 0.22,
-                "waist_pitch_joint": 0.32,
-                "right_shoulder_pitch_joint": -0.90,
+                "waist_yaw_joint": 0.26,
+                "waist_pitch_joint": 0.35,
+                "right_shoulder_pitch_joint": -0.98,
                 "right_shoulder_roll_joint": -0.22,
                 "right_elbow_joint": 1.66,
-                "right_wrist_roll_joint": 0.06,
+                "right_wrist_roll_joint": 0.0,
                 "left_shoulder_pitch_joint": 0.78,
             },
         )
@@ -60,10 +60,18 @@ class NaivePolicy(AthletePolicy):
         if t < 0.45:
             act = self.helper.blend(base, back, t / 0.45)
             act[self.release_idx] = 0.0
-        elif t < 0.56:
+        elif t < 0.58:
             act = fwd.copy()
             act[self.release_idx] = 0.0
         else:
             act = base.copy()
             act[self.release_idx] = 1.0
+        if obs["released"][0] > 0.5:
+            # Recover pitch after the push and stay balanced through settlement.
+            w, x, y, z = obs["root_quat"]
+            sin_pitch = 2 * (w * y - x * z)
+            rate = obs["root_angvel"][1]
+            trim = -0.025 + np.clip(0.5 * sin_pitch + 0.1 * rate, -0.08, 0.08)
+            for side in ("left", "right"):
+                act[self.helper.idx(f"{side}_ankle_pitch_joint")] = trim
         return act

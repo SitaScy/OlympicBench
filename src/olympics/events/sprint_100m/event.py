@@ -19,7 +19,7 @@ from olympics.core.robot_loader import (
 LANE_WIDTH = 1.22  # Official World Athletics lane width (m)
 LANE_HALF_WIDTH = 0.5 * LANE_WIDTH  # 0.61 m
 LANE_FOUL_LIMIT = 0.65  # Foot outside |y| > 0.65 m triggers LANE_FOUL
-FALSE_START_DISP = 0.08  # Pelvis forward motion > 0.08 m before gun triggers FALSE_START
+FALSE_START_DISP = 0.08  # Pelvis displacement > 0.08 m before gun triggers FALSE_START
 FALL_TORSO_Z = 0.38  # Torso height below 0.38 m triggers FALL_DNF
 FINISH_X = 25.0  # G1-scaled sprint finish laser plane (m)
 TRACK_X_MIN = -4.0
@@ -42,13 +42,12 @@ class Sprint100mEvent(BaseOlympicEvent):
         max_episode_seconds=35.0,
         control_dt=0.02,
         physics_dt=0.002,
-        n_attempts=3,
         nominal_seed=0,
         eval_seeds=(0, 101, 202, 303, 404),
         bronze_threshold=22.0,
         silver_threshold=15.0,
         gold_threshold=11.0,
-        world_record_anchor=7.5,
+        world_record_anchor=3.45,
         description=(
             "Full-body 3D Unitree G1 (43 DoF) Olympic sprint on a 40m synthetic athletics track "
             "(25m G1-scaled race distance) with deterministic start gun, false-start detection, "
@@ -286,12 +285,12 @@ class Sprint100mEvent(BaseOlympicEvent):
         self.max_forward_speed = max(self.max_forward_speed, float(data.qvel[0]))
         self.max_x_reached = max(self.max_x_reached, float(torso_pos[0]))
 
-        # 1. FALSE_START: pelvis moves forward > 0.08m before gun_fired
-        if t < self.go_time and float(pelvis_pos[0]) - self._start_pelvis_x > FALSE_START_DISP:
+        # 1. FALSE_START: pelvis moves > 0.08m before gun_fired
+        if t < self.go_time and abs(float(pelvis_pos[0]) - self._start_pelvis_x) > FALSE_START_DISP:
             self.record_foul(
                 "FALSE_START",
                 (
-                    f"Pelvis moved forward {float(pelvis_pos[0]) - self._start_pelvis_x:.3f}m "
+                    f"Pelvis moved {float(pelvis_pos[0]) - self._start_pelvis_x:.3f}m "
                     f"(> {FALSE_START_DISP:.2f}m) at t={t:.3f}s before gun at {self.go_time:.3f}s"
                 ),
             )

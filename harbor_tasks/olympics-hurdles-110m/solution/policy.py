@@ -112,6 +112,12 @@ class ReferencePolicy(AthletePolicy):
 
     def reset(self, meta: dict[str, Any]) -> None:
         self.helper = G1StandingHelper(meta)
+        # Set the gait's calibrated start pose independently of SDK defaults.
+        self.helper.stand_action = self.helper.set_joints(
+            self.helper.stand_action,
+            {"left_shoulder_pitch_joint": 0.0, "right_shoulder_pitch_joint": 0.0,
+             "right_hand_thumb_1_joint": 0.724312},
+        )
         self.dt = float(meta["control_dt"])
         self.phase = 0.0
         self.go_elapsed = 0.0

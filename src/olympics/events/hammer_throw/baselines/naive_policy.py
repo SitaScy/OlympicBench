@@ -47,7 +47,12 @@ class NaivePolicy(AthletePolicy):
     def act(self, obs: dict[str, np.ndarray]) -> np.ndarray:
         assert self.helper is not None
         t = float(obs["time"][0])
-        base = self.helper.stand_action.copy()
+        # The swing starts with neutral shoulders and an open right thumb.
+        base = self.helper.set_joints(
+            self.helper.stand_action,
+            {"left_shoulder_pitch_joint": 0.0, "right_shoulder_pitch_joint": 0.0,
+             "right_hand_thumb_1_joint": 0.724312},
+        )
 
         # Simple static stance (no leg extension drive, no active centrifugal counter-balance)
         stance = self.helper.set_joints(
@@ -102,6 +107,28 @@ class NaivePolicy(AthletePolicy):
             else:
                 act[self.release_idx] = 0.0
         else:
-            act = stance.copy()
+            # Absorb the release impulse in a deep squat inside the circle.
+            act = self.helper.set_joints(
+                base,
+                {
+                    "left_hip_pitch_joint": -0.174,
+                    "left_hip_roll_joint": 0.105,
+                    "left_knee_joint": 1.957,
+                    "left_ankle_pitch_joint": -0.979,
+                    "left_ankle_roll_joint": -0.792,
+                    "left_shoulder_pitch_joint": 0.708,
+                    "left_shoulder_roll_joint": 0.400,
+                    "right_hip_pitch_joint": -0.174,
+                    "right_hip_roll_joint": -0.295,
+                    "right_knee_joint": 1.957,
+                    "right_ankle_pitch_joint": -0.979,
+                    "right_ankle_roll_joint": -0.392,
+                    "right_shoulder_pitch_joint": 0.708,
+                    "right_shoulder_roll_joint": -0.400,
+                    "waist_yaw_joint": -0.045,
+                    "waist_roll_joint": 0.004,
+                    "waist_pitch_joint": -0.506,
+                },
+            )
             act[self.release_idx] = 1.0
         return act
