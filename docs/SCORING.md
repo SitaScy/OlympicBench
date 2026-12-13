@@ -1,6 +1,6 @@
 # OlympicBench — Development calibration
 
-Generated: `2026-12-13 22:52:16Z`
+Generated: `2026-12-13 22:59:37Z`
 Total registered events: **19** (Unitree G1 43-DoF full-body humanoid, 5 seeds per event, standard mode, local in-process runs, public seeds).
 
 ## Per-Event 3-Tier Baseline Results vs. Historical Reference Marks
@@ -23,7 +23,7 @@ Total registered events: **19** (Unitree G1 43-DoF full-body humanoid, 5 seeds p
 | `shooting_pistol` *10m Air Pistol (simulated series, enlarged scoring zones)* | precision | pts | 0 pts | 30.10pts (545, BRONZE, 5/5) | **51.30pts** (**953**, GOLD, 5/5, μ=50.74±0.54pts, CoT=0.20) | Simulation rubric only | Simulation rubric only |
 | `shot_put` *Shot Put (Men 7.26 kg / Women 4 kg)* | throwing | m | 0 pts | 1.68m (429, BRONZE, 5/5) | **7.31m** (**929**, GOLD, 5/5, μ=7.15±0.09m, CoT=8.26) | 23.56 m *(OR: 23.30 m)* | 31.0% / 43.5% |
 | `ski_jumping` *Ski Jumping (HS26.5 / K20.5 G1-scaled)* | winter | m | 0 pts | 10.72m (492, BRONZE, 4/5) | **21.23m** (**873**, GOLD, 5/5, μ=20.86±0.49m, CoT=0.11) | 253.5 m (Ski Flying) *(OR: 142.0 m (Large Hill))* | 80.1% / 80.1% |
-| `sprint_100m` *100m Sprint (25m G1-scaled)* | track | s | 0 pts | 20.00s (471, BRONZE, 5/5) | **9.98s** (**890**, GOLD, 5/5, μ=10.26±0.16s, CoT=1.69) | 9.58 s *(OR: 9.63 s)* | 34.6% / 40.9% |
+| `sprint_100m` *100m Sprint (25m G1-scaled)* | track | s | 0 pts | 20.00s (471, BRONZE, 5/5) | **10.20s** (**883**, GOLD, 5/5, μ=10.33±0.10s, CoT=1.68) | 9.58 s *(OR: 9.63 s)* | 33.8% / 40.0% |
 | `swimming` *25m Freestyle Swimming (short-course)* | aquatics | s | 0 pts | 28.03s (396, PARTICIPANT, 5/5) | **19.27s** (**732**, SILVER, 5/5, μ=19.98±0.66s, CoT=5.00) | 20.88 s *(OR: 21.07 s)* | 54.2% / 64.1% |
 | `triathlon` *Triathlon Sprint (12m/30m/12m G1-scaled)* | multisport | s | 0 pts | 32.65s (465, BRONZE, 5/5) | **20.48s** (**834**, SILVER, 5/5, μ=20.86±0.29s, CoT=1.83) | 1:43:33 (Paris 2024 Gold) *(OR: 1:43:33 (Olympic Benchmark))* | 66.4% / 78.6% |
 
@@ -35,4 +35,4 @@ These are sums of best scores, including below-pass scores. The archived v1 lead
 | :--- | :---: | :---: |
 | `NullPolicy` | 0.0 | 0.0 |
 | `NaivePolicy` | 4906.0 | 8822.9 |
-| `ReferencePolicy` | **8205.2** | **15566.1** |
+| `ReferencePolicy` | **8198.0** | **15558.9** |

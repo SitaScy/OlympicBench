@@ -84,7 +84,7 @@ digest = "sha256:37eb05ee7a296184ca7963c33012d14fe10f0c9bf0e612595bb47c4d19db7e8
 
 [[tasks]]
 name = "olympicbench/olympics-sprint-100m"
-digest = "sha256:86920787e5cd20eb229eeb80fd9bf4cd58979210c24034e864ffe627b999eaeb"
+digest = "sha256:f274a7e7899c579ef2a633578e5122ad7a97d811187b496382855ec8bc216255"
 
 [[tasks]]
 name = "olympicbench/olympics-swimming"
