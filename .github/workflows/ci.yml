@@ -46,7 +46,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        event: [long-jump, high-jump]
+        event: [long-jump, high-jump, hurdles-110m]
     defaults:
       run:
         working-directory: harbor_tasks/olympics-${{ matrix.event }}
@@ -59,6 +59,7 @@ jobs:
           set -eu
           docker run --rm --network none --cpus 2 --memory 4g \
             -v "$PWD/tests:/input/tests:ro" -v "$PWD/solution/policy.py:/input/policy.py:ro" \
+            -v "$GITHUB_WORKSPACE/scripts/check_oracle.py:/input/check_oracle.py:ro" \
             -e OLYMPICS_SEED_SALT=ci-smoke-only ob-oracle sh -eu -c '
               cp -R /input/tests /tests
               cp /input/policy.py /app/policy.py
@@ -74,7 +75,15 @@ jobs:
                 "assert not os.environ.get(\"OLYMPICS_SEED_SALT\")" \
                 "assert all(name == \"lo\" for _, name in socket.if_nameindex())" >> /app/policy.py
               bash /tests/test.sh
-              python -c "import json; r=json.load(open(\"/logs/verifier/metrics.json\")); assert r[\"event_id\"].replace(\"_\", \"-\") == \"${{ matrix.event }}\" and r[\"success\"] and r[\"total_attempts\"] == 5, r"
+              python -I /input/check_oracle.py "${{ matrix.event }}" salted
+              if [ "${{ matrix.event }}" = hurdles-110m ]; then
+                # Record both outcomes. The hurdle controller only cleared all
+                # five barriers on one public seed in development.
+                echo "Hurdles with public seeds"
+                unset OLYMPICS_SEED_SALT
+                bash /tests/test.sh
+                python -I /input/check_oracle.py "${{ matrix.event }}" public
+              fi
             '
 
   web:
