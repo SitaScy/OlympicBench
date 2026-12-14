@@ -55,15 +55,38 @@ jobs:
     timeout-minutes: 12
     strategy:
       fail-fast: false
+      max-parallel: 8
       matrix:
-        event: [long-jump, high-jump, hurdles-110m, golf-drive]
+        event:
+          - alpine-skiing
+          - curling
+          - cycling
+          - discus-throw
+          - freestyle-skiing
+          - golf-drive
+          - hammer-throw
+          - high-jump
+          - hurdles-110m
+          - javelin-throw
+          - long-jump
+          - pole-vault
+          - race-walk
+          - shooting-pistol
+          - shot-put
+          - ski-jumping
+          - sprint-100m
+          - swimming
+          - triathlon
     defaults:
       run:
         working-directory: harbor_tasks/olympics-${{ matrix.event }}
     steps:
       - uses: actions/checkout@v4
       - name: Build the agent environment
-        run: docker build -t ob-oracle environment
+        run: |
+          echo "Checkout $(git rev-parse HEAD)"
+          sha256sum environment/sealed.zip solution/policy.py tests/grade.py
+          docker build -t ob-oracle environment
       - name: Check the isolated worker, permissions and reference grading
         run: |
           set -eu
@@ -84,14 +107,16 @@ jobs:
                 "assert not importlib.util.find_spec(f\"olympics.events.{event}.baselines\")" \
                 "assert not os.environ.get(\"OLYMPICS_SEED_SALT\")" \
                 "assert all(name == \"lo\" for _, name in socket.if_nameindex())" >> /app/policy.py
-              bash /tests/test.sh
-              python -I /input/check_oracle.py "${{ matrix.event }}" salted
-              if [ "${{ matrix.event }}" = hurdles-110m ] || [ "${{ matrix.event }}" = golf-drive ]; then
-                echo "${{ matrix.event }} with public seeds"
-                unset OLYMPICS_SEED_SALT
+              # Run both schedules, even if one oracle misses the medal threshold.
+              result=0
+              for schedule in salted public; do
+                if [ "$schedule" = public ]; then unset OLYMPICS_SEED_SALT; fi
+                echo "${{ matrix.event }} with $schedule seeds"
+                rm -f /logs/verifier/review.json
                 bash /tests/test.sh
-                python -I /input/check_oracle.py "${{ matrix.event }}" public
-              fi
+                python -I /input/check_oracle.py "${{ matrix.event }}" "$schedule" || result=1
+              done
+              exit "$result"
             '
 
   web:

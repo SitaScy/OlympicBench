@@ -9,8 +9,32 @@ def check_oracle(event: str, schedule: str, directory: Path) -> None:
     review = json.loads((directory / "review.json").read_text())
     metrics = review["metrics"]
     assert metrics["event_id"].replace("_", "-") == event
-    assert metrics["eligible"] and metrics["integrity_ok"], metrics
+    assert schedule in {"public", "salted"}
+    assert metrics["eligible"], metrics
     attempts = review["result"]["attempts"]
+    # Preserve the schedule and failed attempts in the job log, even on a failed grade.
+    report = {
+        "schedule": schedule,
+        "event": event,
+        "success": metrics["success"],
+        "points": metrics["normalized_score"],
+        "valid": metrics["valid_attempts"],
+        "attempts": [
+            {
+                "seed": a["seed"],
+                "mark": a["raw_score"] if a["valid"] else None,
+                "fouls": [f["code"] for f in a["fouls"]],
+                "integrity_ok": a["integrity_ok"],
+                "warnings": a["metrics"].get("integrity_warnings", []),
+            }
+            for a in attempts
+        ],
+    }
+    print("OLYMPICBENCH_GRADE " + json.dumps(report, allow_nan=False), flush=True)
+    assert metrics["integrity_ok"], metrics
+    assert sum(a["valid"] for a in attempts) == metrics["valid_attempts"] >= 3, metrics
+    assert metrics["normalized_score"] >= 650 and metrics["reward"] == 1.0, metrics
+    assert metrics["medal"] in {"SILVER", "GOLD", "WORLD_RECORD"}, metrics
     assert len(attempts) == metrics["total_attempts"] == 5
     assert [a["seed"] for a in attempts] == [0, 101, 202, 303, 404]
     assert all(a["integrity_ok"] for a in attempts)
