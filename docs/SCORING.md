@@ -1,6 +1,6 @@
 # OlympicBench — Development calibration
 
-Generated: `2026-12-14 00:10:30Z`
+Generated: `2026-12-14 00:21:11Z`
 Total registered events: **19** (Unitree G1 43-DoF full-body humanoid, 5 seeds per event, standard mode, local in-process runs, public seeds).
 
 ## Per-Event 3-Tier Baseline Results vs. Historical Reference Marks
@@ -15,7 +15,7 @@ Total registered events: **19** (Unitree G1 43-DoF full-body humanoid, 5 seeds p
 | `golf_drive` *Golf Long Drive (carry on a 24 m wide fairway)* | precision | m | 0 pts | 31.73m (409, BRONZE, 5/5) | **82.52m** (**663**, SILVER, 5/5, μ=59.90±25.03m, CoT=5.83) | 390.4 m (427 yd) *(OR: 302.7 m (331 yd))* | 25.8% / 36.1% |
 | `hammer_throw` *Hammer Throw (Men 7.26 kg / Women 4 kg)* | throwing | m | 0 pts | 5.68m (520, BRONZE, 5/5) | **14.84m** (**914**, GOLD, 5/5, μ=12.85±1.06m, CoT=17.43) | 86.74 m *(OR: 84.80 m)* | 17.1% / 24.0% |
 | `high_jump` *High Jump* | jumping | m | 0 pts | 0.57m (511, BRONZE, 5/5) | **0.96m** (**903**, GOLD, 5/5, μ=0.89±0.05m, CoT=3.51) | 2.45 m *(OR: 2.39 m)* | 39.2% / 55.0% |
-| `hurdles_110m` *110m Hurdles (22m / 5 hurdles, G1-scaled)* | track | s | 0 pts | 28.11s (387, PARTICIPANT, 5/5) | **10.45s** (**888**, GOLD, 5/5, μ=15.91±2.80s, CoT=1.96) | 12.80 s *(OR: 12.91 s)* | 32.7% / 38.8% |
+| `hurdles_110m` *110m Hurdles (22m / 5 hurdles, G1-scaled)* | track | s | 0 pts | 28.11s (387, PARTICIPANT, 5/5) | **10.45s** (**888**, GOLD, 5/5, μ=15.59±2.76s, CoT=1.95) | 12.80 s *(OR: 12.91 s)* | 32.7% / 38.8% |
 | `javelin_throw` *Javelin Throw (Men 800 g / Women 600 g)* | throwing | m | 0 pts | 2.13m (482, BRONZE, 5/5) | **4.93m** (**876**, GOLD, 5/5, μ=4.50±0.40m, CoT=8.28) | 98.48 m *(OR: 92.97 m)* | 5.0% / 7.0% |
 | `long_jump` *Long Jump* | jumping | m | 0 pts | 0.79m (488, BRONZE, 5/5) | **1.81m** (**886**, GOLD, 4/5, μ=1.71±0.10m, CoT=2.75) | 8.95 m *(OR: 8.90 m)* | 20.3% / 28.4% |
 | `pole_vault` *Pole Vault* | jumping | m | 0 pts | 0.88m (647, BRONZE, 4/5) | **1.01m** (**858**, GOLD, 5/5, μ=0.99±0.02m, CoT=3.90) | 6.31 m *(OR: 6.25 m)* | 15.9% / 22.3% |

@@ -6,7 +6,7 @@
     "mujoco": "4.1.0",
     "numpy": "2.5.5"
   },
-  "generated_at_utc": "2026-12-14T00:10:30.541531+00:00",
+  "generated_at_utc": "2026-12-14T00:21:11.063058+00:00",
   "humanoid_model": "assets/menagerie/unitree_g1/g1_with_hands.xml",
   "menagerie_commit": "526cc497b73413ecd990200b926be9357c6e6b26",
   "core_sha256": "4416f31e21d4ecd70a2f92c1aeba94f873edf16d9376099cc739a960c51c37f5",
@@ -2570,12 +2570,12 @@
       },
       "reference": {
         "best": 10.4473,
-        "mean_raw": 15.9125,
-        "std_raw": 2.8043,
+        "mean_raw": 15.5885,
+        "std_raw": 2.7551,
         "pts": 888.17,
-        "mean_pts": 665.66,
-        "std_pts": 112.98,
-        "mean_cot": 1.958,
+        "mean_pts": 677.02,
+        "std_pts": 110.42,
+        "mean_cot": 1.947,
         "medal": "GOLD",
         "valid": 5,
         "total": 5,
@@ -2584,8 +2584,8 @@
           {
             "seed": 0,
             "valid": true,
-            "raw": 16.526,
-            "pts": 633.56,
+            "raw": 15.782,
+            "pts": 659.69,
             "fouls": [],
             "integrity_errors": []
           },
@@ -2600,8 +2600,8 @@
           {
             "seed": 202,
             "valid": true,
-            "raw": 16.6253,
-            "pts": 630.46,
+            "raw": 15.7493,
+            "pts": 661.14,
             "fouls": [],
             "integrity_errors": []
           },
@@ -2623,7 +2623,7 @@
           }
         ]
       },
-      "code_sha256": "f2ca087e7f2b38547b27d91a2175a0c727b3df9fd4124676f5aa35b91b45789b"
+      "code_sha256": "07c61a456d68b5763ffc48610293968eaf8e7eb57964409a09a5b0383fcc9d5e"
     },
     "javelin_throw": {
       "event_id": "javelin_throw",
