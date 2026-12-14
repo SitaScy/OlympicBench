@@ -1,0 +1,187 @@
+{
+  "scope": "Independent reruns of recovered candidates. Original per-seed grade logs are unavailable.",
+  "date": "2026-12-14",
+  "rerun_environment": {
+    "revision": "e4ad1b284201dfb3aca38c6afc0e404a747f6ef5",
+    "platform": "Darwin-arm64",
+    "python": "3.12.12",
+    "mujoco": "4.1.0",
+    "numpy": "2.5.5"
+  },
+  "seeds": [0, 101, 202, 303, 404],
+  "salted": false,
+  "aggregate_cache_sha256": "c30d8750231d930df0aa0e5e764ba212617a2ac6fb427a0cd0bf5fd4daab8ad2",
+  "featured_replays": {
+    "high_jump": {
+      "file": "gemini-4-neon_reasoning_high__s0.olyr",
+      "file_sha256": "36f36d3cd98ed35e264e60d8652326c6655ee55d7063fde43d48cea0f5b2d9eb",
+      "prior_file_sha256": "c2c98f2277cca71fbe7f1db1b6a2161e789aaa559670738c65d1fb8fda981c14",
+      "shared_frames_sha256": "200741025e258a9ca4c902078175a66deca13004f45453322bf995cca9d41119"
+    },
+    "pole_vault": {
+      "file": "gpt-6-astra_reasoning_high__s101.olyr",
+      "file_sha256": "cb44097b8366c1bb2d877954fe8a937bcffe50ba722438495cd238b0ec05caf0",
+      "prior_file_sha256": "a8253c69f6342061a1c0d3604a9a5ce78ebc05592a78cd3ebbbfae7559deb06f",
+      "shared_frames_sha256": "c75d51c6ce172c65b1ef705fc32064f07681956e2348ba75f0f2a6f2aa2d28d5"
+    },
+    "sprint_100m": {
+      "file": "gpt-6.1-sol_reasoning_high__s202.olyr",
+      "file_sha256": "de8a5f4acab41cbc109ac9392faa0dac02c738604a3dab9c8da298733363e045",
+      "prior_file_sha256": "3476a5da8c8bfc0747160e38727d8fbdd6bcc2af0c368c659bf0c710a0004302",
+      "shared_frames_sha256": "dcb2ea5673f380c67b08e96785ccefd2815ceba12e4d452a3a02cdf21014bb53"
+    },
+    "swimming": {
+      "file": "gpt-6-astra_reasoning_high__s303.olyr",
+      "file_sha256": "dc31ce54fc9293d07b16bb5a889a24ce98552bb2ce6e2f61479f70e1b8b8fbb8",
+      "prior_file_sha256": "445cd334f482df275f5f9598a64a2ec3a72e4e0c601e8cbf6833d8ee86704b99",
+      "shared_frames_sha256": "8c28600148ab51720b71404e7a12453acdbbc7f4245859f95e4686b69847bfe3"
+    }
+  },
+  "candidates": [
+    {
+      "event": "sprint_100m",
+      "agent": "GPT 6.1 Sol",
+      "role": "standings",
+      "policy_sha256": "48d64bab15f399a5fdd4b4c23bc3e509f31f5ddff994f358505004ded3bc391b",
+      "historical_task_fingerprint": "188853aae0e94ce7de3f1473c84ed7f6b3e1df4d42703f21d594fe242c4d0df0",
+      "historical_summary": {
+        "raw_score": null,
+        "normalized_score": 0.0,
+        "valid_attempts": 0,
+        "mean_normalized_score": 0.0,
+        "std_normalized_score": 0.0,
+        "mean_raw_score": null,
+        "std_raw_score": null,
+        "medal": "NONE",
+        "integrity_ok": true,
+        "success": false
+      },
+      "rerun_raw": [null, null, null, null, null],
+      "rerun_points": [0.0, 0.0, 0.0, 0.0, 0.0],
+      "rerun_integrity_ok": true,
+      "rerun_fouls": [
+        ["FALL_DNF"],
+        ["FALL_DNF"],
+        ["FALL_DNF"],
+        ["FALL_DNF"],
+        ["FALL_DNF"]
+      ]
+    },
+    {
+      "event": "pole_vault",
+      "agent": "GPT 6 Astra",
+      "role": "standings",
+      "policy_sha256": "e28e9c24f84e8edfc63eadcddfd9cd630cd67212884545c8e12fc93dc4898ff5",
+      "historical_task_fingerprint": "fe92f52821a1e19beb63a9d3f4d2725f1f5dc37ae63248de91e4588337f393ab",
+      "historical_summary": {
+        "raw_score": 0.9256,
+        "normalized_score": 726.0,
+        "valid_attempts": 1,
+        "mean_normalized_score": 145.2,
+        "std_normalized_score": 290.4,
+        "mean_raw_score": 0.9256,
+        "std_raw_score": 0.0,
+        "medal": "SILVER",
+        "integrity_ok": true,
+        "success": false
+      },
+      "rerun_raw": [0.9256, null, null, null, null],
+      "rerun_points": [726.0, 0.0, 0.0, 0.0, 0.0],
+      "rerun_integrity_ok": true,
+      "rerun_fouls": [
+        [],
+        ["BAR_KNOCKED_FOUL"],
+        ["BAR_KNOCKED_FOUL"],
+        ["BAR_KNOCKED_FOUL"],
+        ["BAR_KNOCKED_FOUL"]
+      ]
+    },
+    {
+      "event": "high_jump",
+      "agent": "Gemini 4 Neon",
+      "role": "standings",
+      "policy_sha256": "0404dc211d967c61705cb969f6f95668b2e52c02682a35445af3e4cf84ab4df8",
+      "historical_task_fingerprint": "6d325f32d7d7bb361101acc1f53a8f86bf017f3748965492f4a24490eb3cac9a",
+      "historical_summary": {
+        "raw_score": 1.4407,
+        "normalized_score": 951.28,
+        "valid_attempts": 5,
+        "mean_normalized_score": 905.06,
+        "std_normalized_score": 31.06,
+        "mean_raw_score": 1.1757,
+        "std_raw_score": 0.1781,
+        "medal": "GOLD",
+        "integrity_ok": true,
+        "success": true
+      },
+      "rerun_raw": [1.4407, 1.2629, 0.966, 0.989, 1.2198],
+      "rerun_points": [951.28, 920.27, 868.49, 872.5, 912.76],
+      "rerun_integrity_ok": true,
+      "rerun_fouls": [
+        [],
+        [],
+        [],
+        [],
+        []
+      ]
+    },
+    {
+      "event": "swimming",
+      "agent": "GPT 6 Astra",
+      "role": "standings",
+      "policy_sha256": "30a0bc9b59d9fde4e0f9a639294cc45773e8df7890c6e1887414fb2b01ecd344",
+      "historical_task_fingerprint": "56d7fb1355db3488f9290d9e86215ac23c3ebc87821b0f45287d177ebb5ae15f",
+      "historical_summary": {
+        "raw_score": 16.602,
+        "normalized_score": 869.08,
+        "valid_attempts": 5,
+        "mean_normalized_score": 850.18,
+        "std_normalized_score": 25.29,
+        "mean_raw_score": 17.1736,
+        "std_raw_score": 0.5753,
+        "medal": "GOLD",
+        "integrity_ok": true,
+        "success": true
+      },
+      "rerun_raw": [17.264, 18.244, 16.896, 16.602, 16.862],
+      "rerun_points": [855.01, 800.4, 862.83, 869.08, 863.56],
+      "rerun_integrity_ok": true,
+      "rerun_fouls": [
+        [],
+        [],
+        [],
+        [],
+        []
+      ]
+    },
+    {
+      "event": "sprint_100m",
+      "agent": "GPT 6.1 Sol",
+      "role": "earlier_sprint",
+      "policy_sha256": "ee0f0600bc6c2848ea4b925b1da365e7ea205335660037aed38b125600593ca8",
+      "historical_task_fingerprint": "188853aae0e94ce7de3f1473c84ed7f6b3e1df4d42703f21d594fe242c4d0df0",
+      "historical_summary": {
+        "raw_score": null,
+        "normalized_score": 11.93,
+        "valid_attempts": 0,
+        "mean_normalized_score": 9.65,
+        "std_normalized_score": 1.15,
+        "mean_raw_score": null,
+        "std_raw_score": null,
+        "medal": "NONE",
+        "integrity_ok": true,
+        "success": false
+      },
+      "rerun_raw": [null, null, null, null, null],
+      "rerun_points": [9.24, 9.13, 11.93, 8.89, 9.06],
+      "rerun_integrity_ok": true,
+      "rerun_fouls": [
+        ["FALL_DNF"],
+        ["FALL_DNF"],
+        ["FALL_DNF"],
+        ["FALL_DNF"],
+        ["FALL_DNF"]
+      ]
+    }
+  ]
+}

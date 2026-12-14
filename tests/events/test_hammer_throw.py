@@ -169,3 +169,22 @@ def test_hammer_throw_video_render(tmp_path: Path) -> None:
     rec.close()
     assert res.valid
     assert out.exists() and out.stat().st_size > 2000
+
+
+def test_hammer_passive_inertia_and_first_ground_contact():
+    from olympics.events.hammer_throw.event import HAMMER_HEAD_RADIUS, WIRE_SEGMENTS
+
+    event = HammerThrowEvent()
+    event.reset(seed=0)
+    m, d = event.model, event.data
+    for i in range(WIRE_SEGMENTS):
+        joint = m.joint(f"wire_jnt_{i}")
+        assert np.all(m.dof_armature[joint.dofadr[0] : joint.dofadr[0] + 3] == 0)
+        assert np.all(m.body(f"hammer_wire_{i}").inertia > 0)
+    assert event.physics_subdivisions(m, d) == 1
+    event.grip.update(m, d, 1.0)
+    # A low pass just above the surface is not a ground contact.
+    d.xpos[event._head_bid, 2] = HAMMER_HEAD_RADIUS + 0.005
+    assert event.physics_subdivisions(m, d) == 4
+    event.post_substep(m, d)
+    assert event.impact_time is None

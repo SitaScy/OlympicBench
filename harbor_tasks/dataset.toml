@@ -40,11 +40,11 @@ digest = "sha256:57b3e706b81b1ca8ec3e1b6f2c9fe854ef2eda3c41977a4dfc2f74e66bac131
 
 [[tasks]]
 name = "olympicbench/olympics-golf-drive"
-digest = "sha256:c1c2d9e36d02a67b196846a54b0e48ddc9651b80523c2cc6c876a5329a9e8a6f"
+digest = "sha256:5989fe2372c688e6369d329f62ccb7331d492ecd8c43c922297bab9741047256"
 
 [[tasks]]
 name = "olympicbench/olympics-hammer-throw"
-digest = "sha256:2436b8f77c943fdd34f9ddf8dc5dfa8e67d278612ace4fa005797f7333c02baf"
+digest = "sha256:55a749dd7c2aa4a0b8eed808ec8244f0f092b987a55a8496e04dff6cca1e161a"
 
 [[tasks]]
 name = "olympicbench/olympics-high-jump"
@@ -80,7 +80,7 @@ digest = "sha256:7b7a7a8af6f41948dcad6e9fe299112d494fde121fb49be051d279eb14db3db
 
 [[tasks]]
 name = "olympicbench/olympics-ski-jumping"
-digest = "sha256:1244d817eb23c034711fbad489bc48171caea687ed81cc75acc81a5de0db8b4f"
+digest = "sha256:241f2e5c6b644753ea1c088fd301ea4cb73da70acf61c684e67d0064426700d5"
 
 [[tasks]]
 name = "olympicbench/olympics-sprint-100m"

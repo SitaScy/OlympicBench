@@ -166,6 +166,18 @@ def distance_along_hill(x_td: float) -> float:
     return base + trans_len + (x_td - OUTRUN_TRANS_X_MAX)
 
 
+def _flow_normal(direction: np.ndarray) -> np.ndarray:
+    """Upward unit normal in the vertical plane of a unit relative velocity."""
+    x, y, z = direction
+    horizontal = math.hypot(x, y)
+    if horizontal < 1e-8:
+        # At vertical incidence the horizontal heading is undefined. Use the
+        # course direction, projected onto the plane normal to the flow.
+        normal = np.array([1.0, 0.0, 0.0]) - x * direction
+        return normal / np.linalg.norm(normal)
+    return np.array([-z * x / horizontal, -z * y / horizontal, horizontal])
+
+
 def _pitch_to_quat(pitch_rad: float) -> np.ndarray:
     """Rotation around +Y axis (positive tilts +X downward, +Z forward)."""
     half = 0.5 * pitch_rad
@@ -784,13 +796,7 @@ class SkiJumpingEvent(BaseOlympicEvent):
             return
 
         v_hat = v_rel / speed
-        right_axis = np.cross(v_hat, np.array([0.0, 0.0, 1.0]))
-        r_norm = float(np.linalg.norm(right_axis))
-        if r_norm < 1e-4:
-            right_axis = np.array([0.0, -1.0, 0.0])
-        else:
-            right_axis = right_axis / r_norm
-        lift_dir = np.cross(right_axis, v_hat)  # Upward-forward normal to airflow
+        lift_dir = _flow_normal(v_hat)
 
         q_dyn = 0.5 * rho * speed * speed
 
@@ -842,7 +848,7 @@ class SkiJumpingEvent(BaseOlympicEvent):
         total_lift_z = float(f_body_lift[2])
 
         # 3. Left & Right Ski Wing Aerodynamics (V-style skis generate strong wing lift!)
-        # Force applied slightly ahead of ankle CoM at aerodynamic center (+0.04 m)
+        # Apply a moment for the angle-dependent pressure-center offset.
         area_per_ski = SKI_LENGTH * 2.0 * SKI_HALF_WIDTH
         for ski_bid, ski_fwd in ((self._lski_bid, l_fwd), (self._rski_bid, r_fwd)):
             vel_s = body_velocity(model, data, ski_bid)[3:]
@@ -851,7 +857,11 @@ class SkiJumpingEvent(BaseOlympicEvent):
             if spd_s < 1.0:
                 continue
             vh_s = v_rel_s / spd_s
-            alpha_ski = math.atan2(float(np.dot(ski_fwd, lift_dir)), float(np.dot(ski_fwd, vh_s)))
+            # Each ski has its own relative airflow during rotation. Mixing
+            # the torso normal with ski velocity changes the incidence angle.
+            alpha_ski = math.atan2(
+                float(np.dot(ski_fwd, _flow_normal(vh_s))), float(np.dot(ski_fwd, vh_s))
+            )
             # Optimal ski angle of attack ~ 22-36 deg (0.38-0.63 rad)
             if 0.0 < alpha_ski < 1.25:
                 cl_ski = 1.05 * math.sin(2.0 * alpha_ski) * math.exp(-(((alpha_ski - 0.50) / 0.48) ** 2))

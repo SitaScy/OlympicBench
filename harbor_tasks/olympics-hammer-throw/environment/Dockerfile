@@ -20,7 +20,7 @@ RUN python -m pip install --no-cache-dir --only-binary=:all: \
     mujoco==4.1.0 numpy==2.5.5 scipy==1.18.1 pyyaml==6.0.4 'imageio[ffmpeg]==2.38.2' pillow==13.0.0
 COPY --from=assets /wheel/olympics/assets/menagerie/unitree_g1 /usr/local/lib/python3.12/site-packages/olympics/assets/menagerie/unitree_g1
 COPY sealed.zip /tmp/sealed.zip
-RUN echo '1c998fb13f1fe07dab6cbc3bcd4e588cc035f35d742479871ac7d36b56733b20  /tmp/sealed.zip' | sha256sum -c - \
+RUN echo '2f42e648d8df18c09eb483446649510410820cb8c3a3bc64ae7922dfbe114b56  /tmp/sealed.zip' | sha256sum -c - \
     && python -m zipfile -e /tmp/sealed.zip /usr/local/lib/python3.12/site-packages \
     && rm /tmp/sealed.zip \
     && python -I -c "from olympics.core.registry import discover_events; assert list(discover_events()) == ['hammer_throw']"

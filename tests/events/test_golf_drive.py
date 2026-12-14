@@ -15,7 +15,7 @@ from olympics.core.scoring import passes_event
 from olympics.events.golf_drive.baselines.naive_policy import NaivePolicy
 from olympics.events.golf_drive.baselines.null_policy import NullPolicy
 from olympics.events.golf_drive.baselines.reference_policy import ReferencePolicy
-from olympics.events.golf_drive.event import MAX_SMASH_FACTOR, GolfDriveEvent
+from olympics.events.golf_drive.event import BALL_RADIUS, MAX_SMASH_FACTOR, GolfDriveEvent
 from olympics.sdk import AthletePolicy, G1StandingHelper
 
 
@@ -177,6 +177,43 @@ def test_golf_drive_isolated_subprocess_eval() -> None:
     assert all(a.integrity_ok for a in res.attempts)
 
 
+def test_follow_through_samples_pitch_once_and_resets_between_drives():
+    event = GolfDriveEvent()
+    obs, meta = event.reset(seed=0)
+    policy = ReferencePolicy()
+
+    def act(time_s, pitch_rate):
+        obs["time"][0] = time_s
+        obs["root_angvel"][1] = pitch_rate
+        return policy.act(obs)
+
+    policy.reset(meta)
+    swing = act(1.24, -2.1)
+    braced = act(1.26, -2.1)
+    follow = act(1.28, -1.0)
+    policy.reset(meta)
+    np.testing.assert_array_equal(act(1.24, -1.0), swing)
+    balanced = act(1.26, -1.0)
+    ankle = policy.helper.idx("left_ankle_pitch_joint")
+    assert braced[ankle] > balanced[ankle]
+    policy.reset(meta)
+    act(1.26, -2.1)
+    np.testing.assert_array_equal(act(1.28, -2.1), follow)
+
+
+def test_recovery_stays_upright_at_finer_impact_resolution(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "scripts"))
+    from check_golf_resolution import probe
+
+    # The low launch on this stance used to end in a fall at every finer step.
+    standard = probe(202, 1)
+    assert standard["valid"]
+    for refinement in (2, 4, 8):
+        row = probe(202, refinement)
+        assert row["valid"] and row["integrity_ok"]
+        assert abs(row["carry_m"] - standard["carry_m"]) < 2
+
+
 def test_refined_contact_preserves_control_clock_and_checks_each_step():
     ev = GolfDriveEvent()
     obs, meta = ev.reset(seed=0)
@@ -189,6 +226,48 @@ def test_refined_contact_preserves_control_clock_and_checks_each_step():
         assert ev.data.time == pytest.approx(ev.step_count * ev.META.control_dt, abs=1e-10)
     assert ev.struck and ev._contact_substeps >= 10
     assert ev._contact_time_s == pytest.approx(ev._contact_substeps * ev.impact_dt)
+
+
+def test_refined_landing_resolves_first_touch_and_preserves_rebound():
+    class LandingProbe(GolfDriveEvent):
+        deepest = 0.0
+        peak_speed = 0.0
+
+        def post_substep(self, model, data):
+            super().post_substep(model, data)
+            if self.impact_time is not None:
+                ball = data.joint("ball_freejoint")
+                self.deepest = max(self.deepest, BALL_RADIUS - ball.qpos[2])
+                self.peak_speed = max(self.peak_speed, np.linalg.norm(ball.qvel[:3]))
+
+    def landing(refinement):
+        event = LandingProbe()
+        event.reset(seed=0)
+        model, data = event.model, event.data
+        event.landing_dt /= refinement
+        ball = data.joint("ball_freejoint")
+        ball.qpos[:3] = [20, 0, BALL_RADIUS + 0.009]
+        ball.qvel[:] = [22, 0, -14, 0, 0, 0]
+        event.struck = True
+        mujoco.mj_forward(model, data)
+        initial_speed = np.linalg.norm(ball.qvel[:3])
+        event.step(data.ctrl.copy())
+        assert event.impact_pos is not None
+        first_touch = event.impact_pos.copy()
+        assert 0 <= BALL_RADIUS - first_touch[2] < 0.001
+        # Keep the fine clock through compression, then resume normal steps.
+        assert event.physics_subdivisions(model, data) > 1
+        event.step(data.ctrl.copy())
+        assert event.physics_subdivisions(model, data) == 1
+        assert ball.qpos[2] > BALL_RADIUS
+        assert event.peak_speed < initial_speed
+        np.testing.assert_array_equal(event.impact_pos, first_touch)
+        return first_touch[0], event.deepest
+
+    carry, depth = landing(1)
+    finer_carry, finer_depth = landing(2)
+    assert abs(carry - finer_carry) < 0.001
+    assert abs(depth - finer_depth) < 0.001
 
 
 def test_refinement_restores_timestep_on_error(monkeypatch):

@@ -219,7 +219,9 @@ class HammerThrowEvent(BaseOlympicEvent):
             j.range = [0.0, 1.95] if i == 0 else [0.0, 0.75]
             set_joint_damping(j, 0.07 if i == 0 else 0.08)
             set_joint_stiffness(j, 0.005 if i == 0 else 0.02)
-            j.armature = 0.008
+            # Passive wire links already have their own mass and inertia.
+            # There is no motor rotor at the joints between segments.
+            j.armature = 0.0
             j.solref_limit = [0.025, 1.1]
             j.solimp_limit = [0.9, 0.95, 0.006, 0.5, 2.0]
 
@@ -323,6 +325,9 @@ class HammerThrowEvent(BaseOlympicEvent):
                 *(ax * math.sin(0.5 * ang)),
             ]
 
+        self._head_bid = model.body("hammer_head").id
+        self._head_geom = model.geom("hammer_head_geom").id
+        self._floor_geom = model.geom("stadium_floor").id
         self.impact_pos = None
         self.impact_time = None
         self.release_speed = 0.0
@@ -333,6 +338,13 @@ class HammerThrowEvent(BaseOlympicEvent):
     def apply_action(self, model: mujoco.MjModel, data: mujoco.MjData, action: np.ndarray) -> None:
         data.ctrl[:G1_NU] = action[:G1_NU]
         self._release_cmd = float(action[G1_NU])
+
+    def physics_subdivisions(self, model: mujoco.MjModel, data: mujoco.MjData) -> int:
+        # Resolve the landing impulse transmitted through the light passive
+        # links to the free handle. The control clock is unchanged.
+        if self.grip.released and data.xpos[self._head_bid, 2] < 0.22:
+            return 4
+        return 1
 
     def pre_substep(self, model: mujoco.MjModel, data: mujoco.MjData, action: np.ndarray) -> None:
         was_released = self.grip.released
@@ -370,7 +382,10 @@ class HammerThrowEvent(BaseOlympicEvent):
         if (
             self.grip.released
             and self.impact_pos is None
-            and head_pos[2] <= HAMMER_HEAD_RADIUS + 0.015
+            and any(
+                c.dist <= 0 and {c.geom1, c.geom2} == {self._head_geom, self._floor_geom}
+                for c in data.contact
+            )
         ):
             self.impact_pos = head_pos.copy()
             self.impact_time = float(data.time)

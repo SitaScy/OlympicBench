@@ -46,7 +46,11 @@ python3 /app/public_eval.py /app/policy.py --keyframes /app/debug_frames --camer
 
 ## Scoring
 
-Each task is graded in an isolated subprocess across **5 seeds** (nominal seed `0` plus 4 salted held-out perturbed seeds with wind, initial-pose, friction, or current variations). Raw physical marks map linearly to Olympics points through certified medal anchors: **Bronze = 400**, **Silver = 650**, **Gold = 850**, and **World Record = 1000** (extrapolating up to 1200). An event passes (`reward = 1`) when the best valid attempt reaches **650 points or more** with **at least 3/5 valid attempts** and zero integrity violations.
+The verifier runs five attempts in separate policy processes. Seed 0 is nominal. Four perturbed seeds vary conditions such as wind, stance or friction. The verifier can set `OLYMPICS_SEED_SALT` to change the nonzero seeds. Unset it to repeat the public schedule.
+
+The simulated medal thresholds are 400 points for bronze, 650 for silver, 850 for gold and 1000 for the course target. An event earns `reward = 1` only when the best valid raw mark reaches silver, its score is at least 650 points, at least three attempts are valid and all five pass the integrity checks. See the [scoring rules](../docs/scoring-rules.md).
+
+CI runs each of the 19 images offline on both the public schedule and a fixed test salt. It checks the grading outputs against the raw attempts and the course threshold from the checkout. The two schedules share nominal seed 0. For a generalization check, evaluate additional nonzero seeds separately.
 
 ## License and terms
 

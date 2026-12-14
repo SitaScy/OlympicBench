@@ -90,9 +90,12 @@ jobs:
       - name: Check the isolated worker, permissions and reference grading
         run: |
           set -eu
+          silver=$(jq -er --arg id "${{ matrix.event }}" '.events[$id | gsub("-"; "_")].silver' "$GITHUB_WORKSPACE/benchmark_manifest.json")
+          mkdir -p "$RUNNER_TEMP/ob-receipts"
           docker run --rm --network none --cpus 2 --memory 4g \
             -v "$PWD/tests:/input/tests:ro" -v "$PWD/solution/policy.py:/input/policy.py:ro" \
             -v "$GITHUB_WORKSPACE/scripts/check_oracle.py:/input/check_oracle.py:ro" \
+            -v "$RUNNER_TEMP/ob-receipts:/input/receipts" -e CI_SILVER="$silver" \
             -e OLYMPICS_SEED_SALT=ci-smoke-only ob-oracle sh -eu -c '
               cp -R /input/tests /tests
               cp /input/policy.py /app/policy.py
@@ -112,12 +115,57 @@ jobs:
               for schedule in salted public; do
                 if [ "$schedule" = public ]; then unset OLYMPICS_SEED_SALT; fi
                 echo "${{ matrix.event }} with $schedule seeds"
-                rm -f /logs/verifier/review.json
-                bash /tests/test.sh
-                python -I /input/check_oracle.py "${{ matrix.event }}" "$schedule" || result=1
+                export OLYMPICS_VERIFIER_OUT="/logs/verifier/$schedule"
+                if ! bash /tests/test.sh; then
+                  result=1
+                  continue
+                fi
+                python -I /input/check_oracle.py "${{ matrix.event }}" "$schedule" \
+                  --directory "$OLYMPICS_VERIFIER_OUT" --silver "$CI_SILVER" || result=1
+                cp "$OLYMPICS_VERIFIER_OUT/review.json" "/input/receipts/$schedule.json" || result=1
               done
               exit "$result"
             '
+      - name: Save both grading receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: oracle-${{ matrix.event }}
+          path: ${{ runner.temp }}/ob-receipts/*.json
+          retention-days: 7
+          if-no-files-found: error
+
+  robustness:
+    name: Nonzero-seed diagnostic (${{ matrix.event }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        event: [golf_drive, hurdles_110m]
+    env:
+      OPENBLAS_NUM_THREADS: 1
+      OMP_NUM_THREADS: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Reproduce the 50 nonzero attempts
+        run: |
+          uv venv --python 3.12 .venv
+          uv pip install --python .venv/bin/python -e . mujoco==4.1.0 numpy==2.5.5
+          .venv/bin/python scripts/check_robustness.py "${{ matrix.event }}" --workers 2 > result.json
+          jq '{event, policy_sha256, schedule_sha256, silver_attempts, qualified_groups, batches}' result.json
+          # This diagnostic checks the run itself. Medal rates are reported separately.
+          jq -e '(.attempts | length) == 50 and (.batches | length) == 10 and
+            all(.attempts[]; .integrity_ok == true and (.errors | length) == 0)' result.json
+      - name: Save the attempt records
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: robustness-${{ matrix.event }}
+          path: result.json
+          retention-days: 7
+          if-no-files-found: error
 
   web:
     name: Replay viewer (types, tests, build)

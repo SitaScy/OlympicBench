@@ -197,3 +197,39 @@ def test_ski_jumping_video_render(tmp_path: Path) -> None:
     rec.close()
     assert res.valid
     assert out.exists() and out.stat().st_size > 2000
+
+
+def test_ski_incidence_uses_its_own_airflow(monkeypatch):
+    """Zero local incidence gives pure drag even when the torso is descending."""
+    import mujoco
+
+    from olympics.events.ski_jumping import event as ski
+
+    ev = SkiJumpingEvent()
+    ev.reset(seed=0)
+    m, d = ev.model, ev.data
+    d.qpos[0] = 5.0
+    mujoco.mj_forward(m, d)
+    ev._airborne = True
+    for bid in (ev._lski_bid, ev._rski_bid):
+        d.xmat[bid] = np.eye(3).ravel()
+
+    def local_velocity(_model, _data, bid):
+        return np.array([0, 0, 0, 14, 0, -5 if bid == ev._torso_bid else 0], dtype=float)
+
+    monkeypatch.setattr(ski, "body_velocity", local_velocity)
+    ev.pre_substep(m, d, d.ctrl)
+    for bid in (ev._lski_bid, ev._rski_bid):
+        force = d.xfrc_applied[bid, :3]
+        assert force[0] < 0
+        np.testing.assert_allclose(force[1:], 0.0, atol=1e-9)
+
+
+def test_airflow_normal_is_orthogonal_at_steep_incidence():
+    from olympics.events.ski_jumping.event import _flow_normal
+
+    for flow in ([0, 0, 1], [1e-10, 0, -1], [7, -1, -3], [-1, 2, 5]):
+        direction = flow / np.linalg.norm(flow)
+        normal = _flow_normal(direction)
+        np.testing.assert_allclose(normal @ direction, 0, atol=1e-12)
+        np.testing.assert_allclose(np.linalg.norm(normal), 1, atol=1e-12)

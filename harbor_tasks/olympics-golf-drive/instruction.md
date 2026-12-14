@@ -18,6 +18,8 @@ Control a full-body 3D **Unitree G1 humanoid (43 DoF, with Dex3 hands)** standin
 
 The clubhead collides with the turf. Near an impending club–ball impact, the simulator subdivides the nominal 2 ms physics step into intervals of at most 15.625 μs. The controller still acts at 50 Hz. The verifier records contact duration and checks all substeps, including club–turf and club–ball penetration. Values over 35 mm generate a warning and values over 65 mm invalidate the attempt. Backspin telemetry is in revolutions per second.
 
+At first ball–turf contact and for the next 32 ms the integrator uses steps no longer than 31.25 μs. The carry is measured at first contact, before compression and rebound.
+
 Turf contact by any body part other than the feet incurs `TEE_BOX_FALL_FOUL`.
 
 ## Scoring

@@ -223,7 +223,7 @@ class ReferencePolicy(AthletePolicy):
             # Phase 3: Wind-adaptive V-Style PID Glide -> Pre-landing flare & ski alignment
             w_tail = float(wind[0])  # >0 tailwind, <0 headwind
             h_flare = 3.0
-            h_prep = 1.90
+            h_prep = 1.75
             if h_slope < h_prep and vz < -0.5:
                 alpha = float(np.clip((h_prep - h_slope) / (h_prep - 0.65), 0.0, 1.0))
                 act = self.helper.blend(self._v_flight_pose, self._land_prep_pose, alpha)

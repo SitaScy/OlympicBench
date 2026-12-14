@@ -449,22 +449,39 @@ class GolfDriveEvent(BaseOlympicEvent):
     # Resolve an impact with roughly two dozen integration steps. The
     # controller still holds its action for the full 20 ms control tick.
     impact_dt = 0.002 / 128
+    # Locate first contact to within 1 mm at descent speeds up to 32 m/s.
+    # Keep the fine step through compression and rebound for four turf
+    # contact time constants. Slow roll-out resumes on the usual clock.
+    landing_dt = 0.002 / 64
 
     def physics_subdivisions(self, model: mujoco.MjModel, data: mujoco.MjData) -> int:
+        dt = model.opt.timestep
+        landing_steps = 1
+        if self.impact_time is not None:
+            if data.time - self.impact_time < 0.032:
+                landing_steps = max(1, math.ceil(dt / self.landing_dt))
+        elif self.struck:
+            # The ball is a free sphere above a horizontal plane. Use its
+            # current qpos, since geom_xpos lags by one integration step.
+            ball = data.joint("ball_freejoint")
+            clearance = ball.qpos[2] - data.geom_xpos[self._turf, 2] - BALL_RADIUS
+            descent = max(0.0, -ball.qvel[2]) * dt
+            if clearance <= descent + 0.001:  # 1 mm allowance for acceleration
+                landing_steps = max(1, math.ceil(dt / self.landing_dt))
+
         # mj_step leaves geom_xpos at the start of the preceding step.
         # Cover that step as well as the next, including the rotational
         # speed of the outermost point plus a 1 cm acceleration margin.
         head = self._head_geom
         gap = mujoco.mj_geomDistance(model, data, self._ball_geom, head, 1.0, None)
         if gap >= 1.0:
-            return 1
+            return landing_steps
         relative = self._clubhead_vel - data.joint("ball_freejoint").qvel[:3]
         omega = data.joint("club_freejoint").qvel[3:]
         speed = np.linalg.norm(relative) + model.geom_rbound[head] * np.linalg.norm(omega)
-        dt = model.opt.timestep
         if self._club_contact or gap <= 0.010 + 2 * dt * speed:
-            return max(1, math.ceil(dt / self.impact_dt))
-        return 1
+            return max(landing_steps, math.ceil(dt / self.impact_dt))
+        return landing_steps
 
     def pre_substep(self, model: mujoco.MjModel, data: mujoco.MjData, action: np.ndarray) -> None:
         ball_bid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "golf_ball")

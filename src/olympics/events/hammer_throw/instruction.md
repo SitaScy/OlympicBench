@@ -15,6 +15,8 @@ Control a full-body 3D **Unitree G1 humanoid (43 DoF, with Dex3 hands)** to swin
 - **Articulated Hammer**: `hammer_handle` welded to `right_wrist_yaw_link` until release, connected via 5 slender `0.13 m` flexible capsule links (`0.65 m` total wire) with damped ball joints to a `1.10 kg`, `0.052 m` radius spherical `hammer_head`.
 - **Aerodynamics**: Quadratic air drag (`ProjectileAeroHook`) on `hammer_head` coupled with a deterministic seed-based 3D `WindField`.
 
+The five links use their mass-derived inertia with no additional motor armature. Below 0.22 m after release, the solver resolves impact in 0.5 ms substeps. The first head–floor contact sets the mark. The 20 ms control period is unchanged.
+
 ## Official Rules & Fouls
 1. **`CIRCLE_FOUL` / `CIRCLE_FALL_FOUL`** No body part may touch the ground outside the 0.85 m circle. Checks continue through impact and for at least 0.65 s after release.
 2. **`SECTOR_FOUL`**: First ground impact of `hammer_head` after release must lie beyond `x > 0.85 m` and within `|atan2(y, x)| <= 17.46°`.

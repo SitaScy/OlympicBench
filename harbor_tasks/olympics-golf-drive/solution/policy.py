@@ -1,4 +1,4 @@
-"""A timed golf drive with a settling phase, weight transfer and recovery step."""
+"""A timed golf drive with a pitch-rate-dependent recovery step."""
 
 from __future__ import annotations
 
@@ -8,8 +8,8 @@ import numpy as np
 
 from olympics.sdk import AthletePolicy, G1StandingHelper
 
-# The swing starts after a quiet half-second at address. The 50 Hz
-# controller only needs its local clock. No world coordinates are required.
+# The swing starts after a quiet half-second at address. The recovery step
+# uses only the body-frame pitch rate of the pelvis.
 ADDRESS_S = 0.50
 
 _STANCE = {
@@ -145,6 +145,19 @@ _STEP = np.array(
 )
 
 
+# Follow-through corrections in radians, tuned with the swing held fixed.
+# Order: shoulder yaw and elbow after impact, waist yaw and pitch,
+# shoulder yaw and elbow during recovery, then hip angles for the four joints below.
+_BALANCED = (0.042, 0.075, -0.113, -0.091, -0.4, 0.052, 0.0, 0.0, 0.0, 0.0)
+_BRACED = (0.171, -0.119, -0.319, -0.025, -0.121, -0.334, 0.296, 0.287, -0.122, 0.01)
+_BRACE_JOINTS = (
+    "left_hip_yaw",
+    "right_hip_roll",
+    "left_hip_pitch",
+    "right_hip_pitch",
+)
+
+
 class ReferencePolicy(AthletePolicy):
     name = "golf_drive_reference"
 
@@ -152,6 +165,10 @@ class ReferencePolicy(AthletePolicy):
         self.helper = h = G1StandingHelper(meta)
         self._swing_ids = [h.idx(n + "_joint") for n in _SWING_JOINTS]
         self._step_ids = [h.idx(n + "_joint") for n in _STEP_JOINTS]
+        self._brace_ids = [h.idx(n + "_joint") for n in _BRACE_JOINTS]
+        self._recovery: tuple[float, ...] | None = None
+        self._lead_ankle = h.idx("left_ankle_pitch_joint")
+        self._plant = 0.0
         self.base = h.set_joints(
             h.stand_action,
             {
@@ -207,6 +224,33 @@ class ReferencePolicy(AthletePolicy):
             lead = np.interp(t, times, [0.0, 1.0, 0.60, 0.15, 0.0])
             trail = np.interp(t, times, [0.0, 0.0, 0.40, 0.85, 0.0])
             a[self._step_ids] += lead * _STEP[0] + trail * _STEP[1]
+
+            # Sample the backward pitch rate (rad/s) once after impact so
+            # the recovery does not switch mid-stride as the body turns.
+            if self._recovery is None:
+                gyro = obs.get("root_angvel", obs.get("pelvis_gyro"))
+                backward_rate = -float(gyro[1]) if gyro is not None else 0.0
+                self._recovery = _BRACED if backward_rate > 1.75 else _BALANCED
+                # Increase plantar flexion as backward pitch grows to
+                # keep the lead foot planted during the weight transfer.
+                self._plant = float(np.interp(backward_rate, [1.15, 1.65], [0.0, 0.225]))
+            if t < 1.0:
+                yaw, bend, twist, pitch, exit_yaw, exit_bend, *legs = self._recovery
+                waist_yaw, _, waist_pitch, _, _, shoulder_yaw, elbow, *_ = self._swing_ids
+                brake = np.interp(t, [0.78, 0.82], [1.0, 0.0])
+                a[waist_yaw] += twist * brake
+                a[waist_pitch] += pitch * brake
+                # Reduce hand contact with the lead hip, then relax the arm.
+                if t < 0.80:
+                    a[shoulder_yaw] += yaw
+                    a[elbow] += bend
+                else:
+                    ease = max(0.0, (0.88 - t) / 0.08)
+                    a[shoulder_yaw] += exit_yaw * ease
+                    a[elbow] += exit_bend * ease
+                weight = np.interp(t, [0.80, 0.88, 1.0], [1.0, 0.5, 0.0])
+                a[self._brace_ids] += weight * np.asarray(legs)
+                a[self._lead_ankle] += weight * self._plant
         return np.clip(a, self.helper.low, self.helper.high)
 
 
