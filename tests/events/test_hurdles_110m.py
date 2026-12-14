@@ -172,7 +172,9 @@ def test_hurdles_110m_foul_rules() -> None:
     assert math.isfinite(hp) and math.isfinite(kn) and abs(r) + abs(p) + abs(y) == 0.0
 
 
-def test_hurdles_110m_isolated_subprocess_eval() -> None:
+@pytest.mark.parametrize("salt", ["", "ci-smoke-only"], ids=["public", "salted"])
+def test_hurdles_110m_isolated_subprocess_eval(monkeypatch, salt: str) -> None:
+    monkeypatch.setenv("OLYMPICS_SEED_SALT", salt)
     res = evaluate_event(
         "hurdles_110m",
         "olympics.events.hurdles_110m.baselines.reference_policy:ReferencePolicy",
@@ -188,11 +190,13 @@ def test_hurdles_110m_isolated_subprocess_eval() -> None:
     assert all(a.integrity_ok for a in res.attempts)
     assert passes_event(res)
     assert res.best_raw_score <= Hurdles110mEvent.META.silver_threshold
-    assert any(
-        a.valid and a.metrics["hurdles_cleared"] == len(HURDLE_XS)
-        and a.metrics["hurdles_knocked"] == 0
-        for a in res.attempts
-    )
+    if not salt:
+        assert any(
+            a.valid
+            and a.metrics["hurdles_cleared"] == len(HURDLE_XS)
+            and a.metrics["hurdles_knocked"] == 0
+            for a in res.attempts
+        )
 
 
 def test_hurdles_110m_anti_cheat_nan_guard() -> None:
