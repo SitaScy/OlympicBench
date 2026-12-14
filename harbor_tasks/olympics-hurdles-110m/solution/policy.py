@@ -306,6 +306,7 @@ class ReferencePolicy(AthletePolicy):
         self._jump_step = len(self._swing)
         self._armed = True
         self._lead = "left"
+        self._settle_start: float | None = None
 
     def act(self, obs: dict[str, np.ndarray]) -> np.ndarray:
         assert self.helper is not None
@@ -336,12 +337,25 @@ class ReferencePolicy(AthletePolicy):
         y_pos = float(obs["pelvis_pos"][1])
         d_h = float(obs["next_hurdle_dist"][0])
 
+        if self._gait is _SOFT_LANDING:
+            if self._settle_start is None:
+                self._settle_start = self.go_elapsed
+        else:
+            self._settle_start = None
+
         if self._jump_step == _LANDING_STEP and self._swing is _SHORT_FRAMES:
             self._gait = _SOFT_LANDING if pitch < 0.10 else _RECOVERY
-        self._approach(d_h, y_pos, yaw, pitch, float(vx_w), float(vy_w))
+        self._approach(d_h, y_pos, yaw, pitch, float(vx_w), float(vy_w), roll)
         p = self._gait
         if p is _REALIGN and float(obs["finish_dist"][0]) <= 12.0:
             p = _CRUISE
+        elif p is _SOFT_LANDING and self._settle_start is not None:
+            # The soft landing protects the first support phase. Restore
+            # the faster recovery gait gradually once the trailing leg lands.
+            elapsed = self.go_elapsed - self._settle_start
+            if elapsed >= 0.26:
+                weight = 0.9 * min(1.0, (elapsed - 0.26) / 0.30)
+                p = {k: (1 - weight) * v + weight * _RECOVERY[k] for k, v in p.items()}
 
         self._wx_f = 0.65 * self._wx_f + 0.35 * float(wx)
         self._wy_f = 0.65 * self._wy_f + 0.35 * float(wy)
@@ -452,7 +466,7 @@ class ReferencePolicy(AthletePolicy):
         return action
 
     def _approach(
-        self, distance: float, y: float, yaw: float, pitch: float, vx: float, vy: float
+        self, distance: float, y: float, yaw: float, pitch: float, vx: float, vy: float, roll: float
     ) -> None:
         # Make one decision per barrier. The sensor still reports the same
         # one until the pelvis has gone 35 cm past it.
@@ -472,8 +486,24 @@ class ReferencePolicy(AthletePolicy):
         # keep the supporting foot under the runner.
         drifting = self._gait is _RUN_UP and abs(vy) >= 0.12
         min_pitch = 0.065 if drifting else 0.03
+        # Distinguish lateral motion down the lane from slip across the
+        # supporting foot. Avoid the long swing if roll cannot counter it.
+        slip = abs(math.cos(yaw) * vy - math.sin(yaw) * vx)
+        short_step = self._gait is _RUN_UP and slip > 0.45 and abs(roll) < 0.10
+        brisk = short_step and slip > 0.68 and 0.03 < phase_error < 0.06
+        # Avoid a late takeoff with a rapidly drifting torso. A little
+        # extra forward speed on a short approach can exhaust the landing
+        # margin, so wait for a stable stride before jumping again.
+        rushed = (
+            drifting and (
+                abs(vy) > 0.28 or pitch > 0.105
+                or (phase_error < 0.03 and vx > 2.4)
+                or (slip > 0.70 and not brisk)
+            )
+        )
         balanced = (
-            abs(y) < 0.20
+            not rushed
+            and abs(y) < 0.20
             and abs(yaw) < 0.25
             and min_pitch < pitch < 0.12
             and vx < 2.52
@@ -487,10 +517,13 @@ class ReferencePolicy(AthletePolicy):
             return
 
         self._lead = "right" if 0.25 < self.phase < 0.75 else "left"
-        self.phase = (0.5 if self._lead == "right" else 0.0) + 0.043
+        phase_offset = 0.025 if brisk else 0.043
+        self.phase = (0.5 if self._lead == "right" else 0.0) + phase_offset
         # The first takeoff is sensitive to lateral drift from the start.
         # Reserve the longer flight for a steady approach.
-        if drifting:
+        if brisk or (short_step and not drifting):
+            self._swing = _SHORT_FRAMES
+        elif drifting:
             tuck_early = on_time or pitch < 0.075 or abs(vy) > 0.30
             self._swing = _UPRIGHT_FRAMES if tuck_early else _SHORT_FRAMES
         else:

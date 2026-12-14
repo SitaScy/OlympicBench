@@ -213,3 +213,46 @@ def test_hurdles_110m_video_render(tmp_path: Path) -> None:
     rec.close()
     assert res.valid
     assert out.exists() and out.stat().st_size > 2000
+
+
+def test_hurdle_takeoff_accounts_for_heading_and_lateral_momentum():
+    from olympics.events.hurdles_110m.baselines import reference_policy as ref
+
+    _, meta = Hurdles110mEvent().reset(seed=0)
+    policy = ref.ReferencePolicy()
+    # The same world-frame velocity produces different lateral slip as the
+    # runner turns. The lead leg needs less extension when sliding sideways.
+    for yaw, expected in [(0.0, ref._FULL_FRAMES), (-0.20, ref._SHORT_FRAMES)]:
+        policy.reset(meta)
+        policy.phase = 0.01
+        policy._approach(0.46, 0.0, yaw, 0.08, 2.40, 0.10, 0.0)
+        assert policy._jump_step == 0
+        assert policy._swing is expected
+    policy.reset(meta)
+    policy.phase = 0.04
+    policy._approach(0.46, 0.0, -0.20, 0.08, 2.40, 0.22, -0.06)
+    assert policy._swing is ref._SHORT_FRAMES
+    assert policy.phase == pytest.approx(0.025)
+    policy.reset(meta)
+    policy.phase = 0.04
+    policy._approach(0.46, 0.0, 0.0, 0.08, 2.40, 0.36, 0.0)
+    assert policy._gait is ref._REALIGN
+    assert policy._jump_step == len(policy._swing)
+
+
+def test_short_landing_accelerates_after_settling_and_resets():
+    from olympics.events.hurdles_110m.baselines import reference_policy as ref
+
+    obs, meta = Hurdles110mEvent().reset(seed=0)
+    obs["gun_fired"][0] = 1.0
+    policy = ref.ReferencePolicy()
+    actions = []
+    for elapsed in [0.0, 0.20, 0.55]:
+        policy.reset(meta)
+        assert policy._settle_start is None
+        policy._gait = ref._SOFT_LANDING
+        policy._settle_start = 1.0 - elapsed
+        policy.go_elapsed = 1.0
+        actions.append(policy.act(obs))
+    np.testing.assert_array_equal(actions[0], actions[1])
+    assert not np.allclose(actions[0], actions[2])

@@ -52,7 +52,7 @@ digest = "sha256:1d24f114679414f7fe5f022d078d146a28d6638b4399bb321573ea4c0b5b1f0
 
 [[tasks]]
 name = "olympicbench/olympics-hurdles-110m"
-digest = "sha256:52c5c58115025368befacbb543d758d0f2ca22d0bcd8019c1f2e66c1666ae5c6"
+digest = "sha256:fe2602e49bc3f027199909307e88d7bc7fa1e3627e430dabd643a446237c1d05"
 
 [[tasks]]
 name = "olympicbench/olympics-javelin-throw"
