@@ -112,6 +112,32 @@ _STRIDE = {
     "waist_p": 0.13605,
 }
 
+# Keep touchdown placement conservative when the torso is still upright
+# at landing. Accelerating in that posture can pitch the runner backwards.
+_SOFT_LANDING = {
+    **_RUN_UP,
+    "vx_des": 3.24604,
+    "x_push": 0.18033,
+    "z_run": 0.55903,
+    "freq": 2.79435,
+    "k_plock": 0.94592,
+    "ph_tgt": 0.19275,
+    "k_vy": 0.03605,
+    "k_ry": 0.36156,
+    "k_p_td": 0.22049,
+    "k_p_st": 0.16589,
+    "k_d_td": 0.01773,
+    "k_d_st": 0.0516,
+    "k_r_st": 0.13204,
+    "k_dr_st": 0.03841,
+    "k_yaw": 0.28606,
+    "sw_width": 0.02222,
+    "ank_push": 0.12274,
+    "k_rx": 0.16992,
+    "k_vx": 0.03851,
+    "waist_p": 0.11366,
+}
+
 _RECOVERY = {
     **_RUN_UP,
     "vx_des": 3.77248,
@@ -162,6 +188,17 @@ _SHORT_SWING = (
     (-0.2446, -0.3086, -0.0134, -0.4400, 0.7730, -0.1108),
 )
 
+# With a more upright approach, bring the lead foot back under the hip
+# earlier. Keep the initial lift and vary the extension and trailing tuck.
+_UPRIGHT_SWING = (
+    *_SHORT_SWING[:3],
+    (0.2981, 0.4757, 0.2543, -0.0098, 0.4454, -0.0416),
+    (0.2993, -0.1593, -0.6368, 0.3926, -0.2706, 0.3867),
+    (-0.0853, -0.8526, -0.5552, -0.4623, 1.0543, 0.4754),
+    (-0.8664, -0.2837, -0.3636, 0.6147, -0.0998, 0.0310),
+    (0.1492, -0.2316, 0.0450, -0.2681, 0.3338, -0.2162),
+)
+
 _LANDING_STEP = 15  # 300 ms after takeoff the lead leg is supporting the runner.
 
 
@@ -177,6 +214,7 @@ def _swing_frames(keyframes: tuple[tuple[float, ...], ...]) -> np.ndarray:
 
 _FULL_FRAMES = _swing_frames(_FULL_SWING)
 _SHORT_FRAMES = _swing_frames(_SHORT_SWING)
+_UPRIGHT_FRAMES = _swing_frames(_UPRIGHT_SWING)
 
 
 def _smoothstep(x: float) -> float:
@@ -274,7 +312,9 @@ class ReferencePolicy(AthletePolicy):
         y_pos = float(obs["pelvis_pos"][1])
         d_h = float(obs["next_hurdle_dist"][0])
 
-        self._approach(d_h, y_pos, yaw, pitch, float(vx_w))
+        if self._jump_step == _LANDING_STEP and self._swing is _SHORT_FRAMES:
+            self._gait = _SOFT_LANDING if pitch < 0.10 else _RECOVERY
+        self._approach(d_h, y_pos, yaw, pitch, float(vx_w), float(vy_w))
         p = self._gait
 
         self._wx_f = 0.65 * self._wx_f + 0.35 * float(wx)
@@ -385,7 +425,9 @@ class ReferencePolicy(AthletePolicy):
             self._apply_swing(action)
         return action
 
-    def _approach(self, distance: float, y: float, yaw: float, pitch: float, vx: float) -> None:
+    def _approach(
+        self, distance: float, y: float, yaw: float, pitch: float, vx: float, vy: float
+    ) -> None:
         # Make one decision per barrier. The sensor still reports the same
         # one until the pelvis has gone 35 cm past it.
         if distance > 0.65:
@@ -397,7 +439,8 @@ class ReferencePolicy(AthletePolicy):
         # Swing starts at phase 0 (left) or 0.5 (right). A runner already
         # in stride can keep the longer flight even at higher speed.
         phase_error = (self.phase + 0.25) % 0.5 - 0.25
-        on_time = -0.10 <= phase_error <= 0.025 and self._gait is not _RECOVERY
+        recovering = self._gait is _RECOVERY or self._gait is _SOFT_LANDING
+        on_time = -0.10 <= phase_error <= 0.025 and not recovering
         in_stride = on_time and self._gait is _STRIDE and abs(y) < 0.32 and abs(yaw) < 0.28
         balanced = (
             abs(y) < 0.20
@@ -415,7 +458,12 @@ class ReferencePolicy(AthletePolicy):
 
         self._lead = "right" if 0.25 < self.phase < 0.75 else "left"
         self.phase = (0.5 if self._lead == "right" else 0.0) + 0.043
-        self._swing = _FULL_FRAMES if on_time else _SHORT_FRAMES
+        # The first takeoff is sensitive to lateral drift from the start.
+        # Reserve the longer flight for a steady approach.
+        if self._gait is _RUN_UP and abs(vy) >= 0.12:
+            self._swing = _UPRIGHT_FRAMES if pitch < 0.075 or on_time else _SHORT_FRAMES
+        else:
+            self._swing = _FULL_FRAMES if on_time else _SHORT_FRAMES
         self._jump_step = 0
 
     def _apply_swing(self, action: np.ndarray) -> None:
