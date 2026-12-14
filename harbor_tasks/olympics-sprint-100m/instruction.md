@@ -18,7 +18,7 @@ Control a full-body 3D **Unitree G1 humanoid (43 DoF, with Dex3 hands)** on a `4
 
 ## Official Rules & Fouls
 1. **`FALSE_START`**: Pelvis moves forward or backward more than `0.08 m` from its starting position before `gun_fired == 1.0`.
-2. **`LANE_FOUL`**: Either foot steps outside `|y| > 0.65 m` (`foot_z < 0.10 m`) prior to crossing the finish plane.
+2. **`LANE_FOUL`**: Any sole contact point touches the track at `|y| > 0.65 m` before the finish.
 3. **`FALL_DNF`**: Torso falls to the track (`torso_pos[2] < 0.38 m`) or the athlete fails to cross `torso_pos[0] >= 25.0 m` before the `35.0 s` episode time limit. Any non-foot body contact with the track also ends the race.
 
 ## Scoring

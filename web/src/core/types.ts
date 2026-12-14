@@ -11,6 +11,7 @@ export interface OlyrBody { id: number; name: string; parent: number; pos: Vec3;
   joints: OlyrJoint[]; geoms: OlyrGeom[]; role: 'robot' | 'equipment' }
 export interface OlyrMark { t: number; kind: string; pos?: Vec3; value?: number; label?: string }
 export interface OlyrHeader { format: 'olyr'; version: 1;
+  benchmark_version?: string; scoring_revision?: string;
   event: { id: string; name: string; category: string; unit: 'm' | 's'; higher_is_better: boolean };
   seed: number;
   agent: { id: string; display_name: string; provider: string; policy_name: string;

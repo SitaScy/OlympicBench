@@ -6,10 +6,10 @@
     "mujoco": "4.1.0",
     "numpy": "2.5.5"
   },
-  "generated_at_utc": "2026-12-14T00:34:53.277006+00:00",
+  "generated_at_utc": "2026-12-14T01:34:43.313303+00:00",
   "humanoid_model": "assets/menagerie/unitree_g1/g1_with_hands.xml",
   "menagerie_commit": "526cc497b73413ecd990200b926be9357c6e6b26",
-  "core_sha256": "433915dd814704f7bdad56ada8230acd99f61c3868e6bc4c2d6f7023cbfa74bb",
+  "core_sha256": "dfdadcb4f468264ec79f65fde52a48434c72aed57b9d7bf6cf4f8bdaeaa5a2c8",
   "sdk_sha256": "9d3d539d018f6e797390197abf03ad84967f05d7d48754310e6e75e73a85e0e1",
   "assets_sha256": "0d5c91433e0eccb76e7e62a463240fd773edee8968ba99436ea3f40a988daa0b",
   "event_count": 19,
@@ -1119,11 +1119,11 @@
       },
       "reference": {
         "best": 92.302,
-        "mean_raw": 43.4874,
-        "std_raw": 36.5119,
+        "mean_raw": 42.531,
+        "std_raw": 37.4397,
         "pts": 920.02,
-        "mean_pts": 430.53,
-        "std_pts": 360.81,
+        "mean_pts": 420.97,
+        "std_pts": 370.08,
         "mean_cot": 1.536,
         "medal": "GOLD",
         "valid": 5,
@@ -1165,14 +1165,14 @@
           {
             "seed": 404,
             "valid": true,
-            "raw": 9.5282,
-            "pts": 95.28,
+            "raw": 4.7464,
+            "pts": 47.46,
             "fouls": [],
             "integrity_errors": []
           }
         ]
       },
-      "code_sha256": "8ed2dfe6a0ee18d8cba04b37e743b644b0ce700ab47b88b8fc71eb9ebd5dd386"
+      "code_sha256": "4ce78fde239f7bb33d1b06f0e860ddcc830b07e4574cfde341e57c382fc83105"
     },
     "cycling": {
       "event_id": "cycling",
@@ -1795,7 +1795,7 @@
           }
         ]
       },
-      "code_sha256": "a091c8c976b2da0f44fa15388a3bd634e6bc3c475e2148c0c8e331b3870fae08"
+      "code_sha256": "c150a73c224fd6f99b61b1bb78307183e187fbc7305ae923c4bc6d92ea703800"
     },
     "golf_drive": {
       "event_id": "golf_drive",
@@ -2002,7 +2002,7 @@
           }
         ]
       },
-      "code_sha256": "6b5df70e8eded4c1d8e90f5afc836c7d8058ee39da6f7ba21d3d7d6ce11dad51"
+      "code_sha256": "ab56447eb960ed3f21f275f4e49820eddb6d50f899bb985122bdabeaea4b1670"
     },
     "hammer_throw": {
       "event_id": "hammer_throw",
@@ -2416,7 +2416,7 @@
           }
         ]
       },
-      "code_sha256": "9391b1aadd4673607811599e14ef371114ae63e3893afd6c0986aa6a00788589"
+      "code_sha256": "5251569b0b34043361689ea1a61335967a55aa7abf9cbbb72a29df2b65181359"
     },
     "hurdles_110m": {
       "event_id": "hurdles_110m",
@@ -2623,7 +2623,7 @@
           }
         ]
       },
-      "code_sha256": "292c125e12fd3c75c753bc82d8591713324e85694d284fd455a53300f6bac190"
+      "code_sha256": "57928b682f9f2db5a51d91640139999d5bd0b5462862fcb216973cd8ea214941"
     },
     "javelin_throw": {
       "event_id": "javelin_throw",
@@ -3091,9 +3091,9 @@
             "pts": 0.0,
             "fouls": [
               "BAR_KNOCKED_FOUL",
+              "NO_RELEASE",
               "NO_PLANT_FOUL",
               "INSUFFICIENT_BEND",
-              "NO_RELEASE",
               "NO_CROSSING_FOUL"
             ],
             "integrity_errors": []
@@ -3105,9 +3105,9 @@
             "pts": 0.0,
             "fouls": [
               "BAR_KNOCKED_FOUL",
+              "NO_RELEASE",
               "NO_PLANT_FOUL",
               "INSUFFICIENT_BEND",
-              "NO_RELEASE",
               "NO_CROSSING_FOUL"
             ],
             "integrity_errors": []
@@ -3119,9 +3119,9 @@
             "pts": 0.0,
             "fouls": [
               "BAR_KNOCKED_FOUL",
+              "NO_RELEASE",
               "NO_PLANT_FOUL",
               "INSUFFICIENT_BEND",
-              "NO_RELEASE",
               "NO_CROSSING_FOUL"
             ],
             "integrity_errors": []
@@ -3133,9 +3133,9 @@
             "pts": 0.0,
             "fouls": [
               "BAR_KNOCKED_FOUL",
+              "NO_RELEASE",
               "NO_PLANT_FOUL",
               "INSUFFICIENT_BEND",
-              "NO_RELEASE",
               "NO_CROSSING_FOUL"
             ],
             "integrity_errors": []
@@ -3147,9 +3147,9 @@
             "pts": 0.0,
             "fouls": [
               "BAR_KNOCKED_FOUL",
+              "NO_RELEASE",
               "NO_PLANT_FOUL",
               "INSUFFICIENT_BEND",
-              "NO_RELEASE",
               "NO_CROSSING_FOUL"
             ],
             "integrity_errors": []
@@ -3268,7 +3268,7 @@
           }
         ]
       },
-      "code_sha256": "54ceb6f2ea45a6dd285853d38ad1038f9ec1c23c77ee949389b90c34b7148e62"
+      "code_sha256": "f746f1f715d7938099f90d1be669a38f01aabcc77cc1e70807413ab9ddb728b8"
     },
     "race_walk": {
       "event_id": "race_walk",
@@ -4098,7 +4098,7 @@
           }
         ]
       },
-      "code_sha256": "7eb9018e98f1ffdadbb75c9b2e13ee3c375d343fd7b06ffb7b1c44d4a7beb4ec"
+      "code_sha256": "689296ef9ebd99a1e228ef214fe299837779aafc0314e4d9eb5497b104572d33"
     },
     "sprint_100m": {
       "event_id": "sprint_100m",
@@ -4305,7 +4305,7 @@
           }
         ]
       },
-      "code_sha256": "000d3688249b121afd95b76454c170c6f21a26b76197523fdbbf1c1be10e84e8"
+      "code_sha256": "99208efb9a654c162b4d44c8675f6611ef55acefbcea606f62f2994ed800bef7"
     },
     "swimming": {
       "event_id": "swimming",
@@ -4719,7 +4719,7 @@
           }
         ]
       },
-      "code_sha256": "f65380975982a09bc20adfbe879c7a9ea4ebc9248c98eb8379504c1c98a88895"
+      "code_sha256": "c836bdb66e6fb0b406646108fbf9ae26e28412c58025f85ba24315349e945083"
     }
   }
 }

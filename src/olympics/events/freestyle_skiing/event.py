@@ -830,7 +830,10 @@ class FreestyleSkiingEvent(BaseOlympicEvent):
             f.code in {"GAP_FOUL", "NO_TAKEOFF_FOUL"} for f in self.fouls
         ):
             progress = 0.5
-            if self.landed and self.landing_time is not None and self.landing_x_m >= LAND_START_X:
+            if (
+                self.landed and self.landing_time is not None and self.landing_x_m >= LAND_START_X
+                and (self.crash_time is None or self.landing_time < self.crash_time)
+            ):
                 ride = max(0.0, (self.crash_time or t) - self.landing_time)
                 progress = min(0.99, 0.75 + 0.25 * ride / POST_LANDING_SETTLE_S)
 

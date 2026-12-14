@@ -9,6 +9,7 @@ import numpy as np
 
 from olympics.core.athletics import BarClearance
 from olympics.core.base_event import AttemptResult, BaseOlympicEvent, EventMeta
+from olympics.core.physics_hooks import detect_non_foot_floor_contact
 from olympics.core.robot_loader import (
     G1_NU,
     add_lookat_camera,
@@ -322,6 +323,10 @@ class HighJumpEvent(BaseOlympicEvent):
         )
 
     def post_substep(self, model: mujoco.MjModel, data: mujoco.MjData) -> None:
+        if self.landing_time is None:
+            support = detect_non_foot_floor_contact(model, data, "stadium_floor")
+            if support is not None:
+                self.record_foul("TAKEOFF_FOUL", f"{support} contacted the runway before landing")
         # 1. Monitor physical crossbar position on pegs
         bar_z = float(data.xpos[self._bar_bid, 2])
         self.min_bar_z = min(self.min_bar_z, bar_z)
@@ -425,7 +430,10 @@ class HighJumpEvent(BaseOlympicEvent):
             self.landing_time is not None
             and (float(data.time) - self.landing_time) >= POST_LANDING_SETTLE_S - 1e-3
         )
-        if (not self._all_crossed) or (not settled) or (self.max_pelvis_x <= MAT_CROSS_X):
+        pelvis = data.xpos[self._pelvis_bid]
+        on_mat = MAT_X_MIN <= pelvis[0] <= MAT_X_MAX and abs(pelvis[1]) <= MAT_HALF_Y
+        fully_across = self._clearance.low[:, 0].min() > BAR_X
+        if not (self._all_crossed and settled and on_mat and fully_across):
             self.record_foul(
                 "NO_CROSSING_FOUL",
                 "Athlete did not cross cleanly over x=0.0 onto landing mat and settle for 0.6s",

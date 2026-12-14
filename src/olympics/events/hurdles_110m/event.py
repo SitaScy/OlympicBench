@@ -7,8 +7,9 @@ import math
 import mujoco
 import numpy as np
 
+from olympics.core.athletics import ground_contacts
 from olympics.core.base_event import AttemptResult, BaseOlympicEvent, EventMeta
-from olympics.core.physics_hooks import detect_non_foot_floor_contact
+from olympics.core.physics_hooks import G1_FOOT_BODY_NAMES, detect_non_foot_floor_contact
 from olympics.core.robot_loader import (
     add_lookat_camera,
     add_standard_stadium_lighting,
@@ -359,8 +360,8 @@ class Hurdles110mEvent(BaseOlympicEvent):
                     "LANE_FOUL",
                     f"Pelvis exited lane at x={pelvis_pos[0]:.2f}m, y={pelvis_pos[1]:.2f}m",
                 )
-            for fname, fpos in (("left_foot", lfoot_pos), ("right_foot", rfoot_pos)):
-                if fpos[2] < 0.14 and abs(float(fpos[1])) > LANE_FOUL_LIMIT:
+            for fname, _, fpos in ground_contacts(model, data):
+                if fname in G1_FOOT_BODY_NAMES and abs(float(fpos[1])) > LANE_FOUL_LIMIT:
                     self.record_foul(
                         "LANE_FOUL",
                         f"{fname} stepped outside lane at ({fpos[0]:.2f}, {fpos[1]:.2f})",

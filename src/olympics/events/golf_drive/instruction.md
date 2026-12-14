@@ -12,11 +12,13 @@ Control a full-body 3D **Unitree G1 humanoid (43 DoF, with Dex3 hands)** standin
 
 ## Official Rules & Fouls
 1. **`OUT_OF_BOUNDS_FOUL`**: The golf ball's first ground/fairway carry impact must land inside the fairway corridor (`|y| <= 12.0 m`) and beyond `x > 1.0 m`.
-2. **`TEE_BOX_FALL_FOUL`**: The athlete must remain upright (`torso_z >= 0.38 m`) and keep their body and planted feet inside the tee box (`x in [-0.80, 1.20]`, `y in [-0.60, 1.40]`) throughout the swing and follow-through.
+2. **`TEE_BOX_FALL_FOUL`**: The athlete must remain upright (`torso_z >= 0.38 m`) and keep their pelvis and planted feet inside the tee box (`x in [-0.80, 1.20]`, `y in [-0.60, 1.40]`) throughout the swing and follow-through.
 3. **`NO_STRIKE_FOUL`**: The ball must be struck cleanly off the tee and complete its first carry landing within `8.0 s`.
 4. Only the clubhead may strike the ball in one continuous contact. A body strike, a second hit or launch speed above 1.48 times the incoming clubhead speed invalidates the drive.
 
 The clubhead collides with the turf. Near an impending club–ball impact, the simulator subdivides the nominal 2 ms physics step into intervals of at most 15.625 μs. The controller still acts at 50 Hz. The verifier records contact duration and checks all substeps, including club–turf and club–ball penetration. Values over 35 mm generate a warning and values over 65 mm invalidate the attempt. Backspin telemetry is in revolutions per second.
+
+Turf contact by any body part other than the feet incurs `TEE_BOX_FALL_FOUL`.
 
 ## Scoring
 - **Raw metric**: Forward fairway carry distance `x` (m) to the ball's first fairway landing impact (higher is better).

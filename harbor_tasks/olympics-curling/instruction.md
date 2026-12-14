@@ -29,7 +29,7 @@ Control a full-body 3D **Unitree G1 humanoid (43 DoF, with Dex3 hands)** to deli
 4. **`FALL_FOUL`**: Athlete torso drops below `z < 0.38 m` at any time before the stone settles.
 5. **`NO_RELEASE`**: Stone is not released before the `20.0 s` time limit.
 
-6. **`BURNED_STONE_FOUL`** occurs if the athlete touches either stone after release.
+6. **`BURNED_STONE_FOUL`** occurs if the athlete makes physical contact with either granite body after release. The rendered handle and delivery stick have no collision geometry. Perturbed guard centers can be up to 0.85 m either side of the centerline. Within 0.29 m they obstruct a straight centerline draw.
 7. **`UNSETTLED_STONE_FOUL`** occurs unless the stone rests on the ice at less than `0.015 m/s` horizontally and vertically for `0.30 s` after a minimum `0.35 s` glide.
 
 ## Scoring

@@ -1,5 +1,6 @@
 // Shared pieces of the graphics package: the per-frame context and small builders
 // (name block, tier badge, medal disc, lane box) used by several graphics.
+import { jumpAnchor } from '../core/jump-anchor';
 import type { PerspectiveCamera } from 'three/webgpu';
 import type { BroadcastData, Person } from './data';
 import { h } from './dom';
@@ -122,10 +123,10 @@ export function laneBox(lane: number, cls = 'ob-lane'): HTMLSpanElement {
 /** Round label shown with the event name. */
 export const ROUND = 'Final';
 
-/** Course length label: "25 m course". */
+/** The title card can show a jump target even when it lies beyond the pit or posts. */
 export function courseLabel(d: BroadcastData): string | null {
   if (d.course) return `${trimNum(d.course.length)} m course`;
-  return null;
+  return jumpAnchor(d.entrants)?.label ?? null;
 }
 
 export function trimNum(v: number): string {

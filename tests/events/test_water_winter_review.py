@@ -210,3 +210,38 @@ def test_ski_lift_follows_bank_angle_through_inversion():
             data.xmat[bid] = [c, 0, -sign * s, 0, sign, 0, s, 0, sign * c]
         event.pre_substep(model, data, data.ctrl)
         assert sign * data.xfrc_applied[event._lski_bid, 2] > 0
+
+
+@pytest.mark.parametrize(
+    ("run_leg", "x", "distance"),
+    [(False, 13, 12), (False, 31, 30), (False, 44.5, 42), (True, 44, 42), (True, 49, 47)],
+)
+def test_triathlon_dnf_freezes_at_first_fall_and_caps_each_leg(run_leg, x, distance):
+    event = make_event("triathlon")
+    event.reset()
+    model, data = event.model, event.data
+    event._transition_to_bike(model, data, 10.0)
+    if run_leg:
+        event._transition_to_run(model, data, 16.0)
+    moving_body = event._torso_id if run_leg else event._frame_bid
+    data.time = 20.0
+    data.xpos[moving_body, 0] = x
+    data.xpos[event._torso_id, 2] = 0.20
+    event.post_substep(model, data)
+    assert event.first_foul_time == 20.0
+    assert event.fouls[0].code == ("RUN_FALL_DNF" if run_leg else "BIKE_CRASH_FOUL")
+    assert event.get_obs(model, data)["total_progress"][0] == pytest.approx(distance / 54)
+    before = event.judge(model, data)
+    assert before.partial_progress == round(distance / 54, 4)
+    assert not event.is_terminated(model, data)
+
+    # A forward slide during the replay tail cannot finish the race or earn more points.
+    data.xpos[moving_body, 0] = 57.0
+    data.time += 0.25
+    event.post_substep(model, data)
+    after = event.judge(model, data)
+    assert event.is_terminated(model, data)
+    assert not after.valid and event.finish_time is None
+    assert after.partial_progress == before.partial_progress
+    assert after.metrics["max_x_m"] == before.metrics["max_x_m"]
+    assert after.metrics["stage_reached"] == before.metrics["stage_reached"]

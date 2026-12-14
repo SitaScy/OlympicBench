@@ -5,8 +5,9 @@ from __future__ import annotations
 import mujoco
 import numpy as np
 
+from olympics.core.athletics import ground_contacts
 from olympics.core.base_event import AttemptResult, BaseOlympicEvent, EventMeta
-from olympics.core.physics_hooks import detect_non_foot_floor_contact
+from olympics.core.physics_hooks import G1_FOOT_BODY_NAMES, detect_non_foot_floor_contact
 from olympics.core.robot_loader import (
     G1_NU,
     add_lookat_camera,
@@ -298,19 +299,12 @@ class Sprint100mEvent(BaseOlympicEvent):
         # Rules checked while racing (before crossing finish plane)
         if self.finish_time is None:
             # 2. LANE_FOUL: either foot steps outside |y| > 0.65m
-            for site_name in ("left_foot", "right_foot"):
-                sid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_SITE, site_name)
-                if sid >= 0:
-                    fpos = data.site_xpos[sid]
-                    self.max_abs_lane_y = max(self.max_abs_lane_y, abs(float(fpos[1])))
-                    if fpos[2] < 0.10 and abs(float(fpos[1])) > LANE_FOUL_LIMIT:
-                        self.record_foul(
-                            "LANE_FOUL",
-                            (
-                                f"{site_name} stepped outside lane at y={float(fpos[1]):.3f}m "
-                                f"(|y| > {LANE_FOUL_LIMIT:.2f}m)"
-                            ),
-                        )
+            for body, _, point in ground_contacts(model, data):
+                if body in G1_FOOT_BODY_NAMES:
+                    y = float(point[1])
+                    self.max_abs_lane_y = max(self.max_abs_lane_y, abs(y))
+                    if abs(y) > LANE_FOUL_LIMIT:
+                        self.record_foul("LANE_FOUL", f"{body} touched outside lane at y={y:.3f}m")
 
             # 3. FALL_DNF: torso falls to ground (torso_z < 0.38m) or non-foot G1 body contacts track
             if float(torso_pos[2]) < FALL_TORSO_Z:

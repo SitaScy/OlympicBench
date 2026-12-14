@@ -1,6 +1,6 @@
 # OlympicBench — Development calibration
 
-Generated: `2026-12-14 00:34:53Z`
+Generated: `2026-12-14 01:34:43Z`
 Total registered events: **19** (Unitree G1 43-DoF full-body humanoid, 5 seeds per event, standard mode, local in-process runs, public seeds).
 
 ## Per-Event 3-Tier Baseline Results vs. Historical Reference Marks
@@ -8,7 +8,7 @@ Total registered events: **19** (Unitree G1 43-DoF full-body humanoid, 5 seeds p
 | Event ID (Course Scale) | Category | Unit | Null | Naive (Pts / Medal) | Reference (Best / Mean±Std / CoT / Medal) | Historical mark (OR) | Course index (Raw / Stature-Norm) |
 | :--- | :--- | :---: | :---: | :--- | :--- | :--- | :---: |
 | `alpine_skiing` *Alpine Skiing Slalom (44m / 5 gates, G1-scaled)* | winter | s | 0 pts | 15.00s (483, BRONZE, 5/5) | **8.55s** (**890**, GOLD, 5/5, μ=8.84±0.29s, CoT=0.05) | 1:44.09 (54.30 + 49.79 s) *(OR: 1:44.09 (two runs))* | 60.8% / 72.0% |
-| `curling` *Curling Draw-to-Button (12m G1-scaled sheet)* | winter_precision | pts | 0 pts | 44.32pts (439, BRONZE, 5/5) | **92.30pts** (**920**, GOLD, 5/5, μ=43.49±36.51pts, CoT=1.54) | Simulation rubric only | Simulation rubric only |
+| `curling` *Curling Draw-to-Button (12m G1-scaled sheet)* | winter_precision | pts | 0 pts | 44.32pts (439, BRONZE, 5/5) | **92.30pts** (**920**, GOLD, 5/5, μ=42.53±37.44pts, CoT=1.54) | Simulation rubric only | Simulation rubric only |
 | `cycling` *Track Cycling TT (60m G1-scaled)* | cycling | s | 0 pts | 12.20s (453, BRONZE, 5/5) | **7.08s** (**868**, GOLD, 4/5, μ=7.34±0.29s, CoT=0.62) | 16.886 s (250m) / 55.433 s (1km) *(OR: 16.886 s (250m standing start))* | 87.6% / 103.7% |
 | `discus_throw` *Discus Throw (Men 2.0 kg / Women 1.0 kg)* | throwing | m | 0 pts | 2.46m (429, BRONZE, 5/5) | **14.22m** (**897**, GOLD, 5/5, μ=13.96±0.22m, CoT=10.60) | 75.56 m *(OR: 70.00 m)* | 18.8% / 26.4% |
 | `freestyle_skiing` *Freestyle Skiing Big Air (G1-scaled ramp)* | winter | pts | 0 pts | 48.41pts (470, BRONZE, 5/5) | **85.96pts** (**871**, GOLD, 5/5, μ=82.77±2.36pts, CoT=0.35) | Simulation rubric only | Simulation rubric only |

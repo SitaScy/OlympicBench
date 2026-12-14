@@ -1,9 +1,29 @@
 import { describe, expect, it } from 'vitest';
+import { makeHeader } from '../../../test/helpers/synthetic';
+import { jumpAnchor } from '../../core/jump-anchor';
 import { getEventScene, hasEventScene } from '../registry';
 import { SandPit } from './sand';
 import type { Stamp } from './contacts';
 
 describe('jumps events', () => {
+  it('keeps simulation anchors tied to the scoring rules, independent of the file format', () => {
+    const entrant = (id: string, benchmark_version?: string, scoring_revision?: string) => ({
+      replay: { header: makeHeader({
+        event: { id, name: id, category: 'jumping', unit: 'm', higher_is_better: true },
+        benchmark_version, scoring_revision,
+      }) },
+    });
+    const old = entrant('long_jump', '1.3.0');
+    const current = entrant('long_jump', '1.4.0.dev0', 'course-anchors-v2');
+    expect(jumpAnchor([old])?.label).toBe('Legacy sim target · 2.40 m');
+    expect(jumpAnchor([current])?.label).toBe('1000 pts · 8.95 m');
+    expect(jumpAnchor([old, current])).toBeNull();
+    expect(jumpAnchor([entrant('long_jump')])).toBeNull();
+    expect(jumpAnchor([entrant('long_jump', '1.3.0', 'unknown')])).toBeNull();
+    expect(jumpAnchor([entrant('pole_vault', '1.4.0.dev0', 'course-anchors-v2')])?.metres).toBe(6.31);
+    expect(jumpAnchor([entrant('high_jump', '1.4.0.dev0', 'course-anchors-v2')])?.metres).toBe(2.45);
+  });
+
   it('registers long jump, high jump and pole vault with centred parallel lanes', async () => {
     for (const [id, spacing] of [
       ['long_jump', 4.0],

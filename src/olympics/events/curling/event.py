@@ -114,7 +114,9 @@ class CurlingEvent(BaseOlympicEvent):
         drift = float(rng.uniform(-0.0075, 0.0075))
         guard_x = float(rng.uniform(7.8, 9.2))
         guard_side = 1.0 if float(rng.random()) >= 0.5 else -1.0
-        guard_y = guard_side * float(rng.uniform(0.10, 0.85))
+        # Sample a guard that can obstruct a straight draw as well as a
+        # wider side guard. A central shot meets the guard within two radii.
+        guard_y = guard_side * float(rng.uniform(0.0, 0.85))
         return (mu, curl, drift, (guard_x, guard_y))
 
     def configure_extra_actions(self) -> tuple[np.ndarray, np.ndarray]:

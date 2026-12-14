@@ -833,6 +833,7 @@ class SkiJumpingEvent(BaseOlympicEvent):
         f_t_norm = float(np.linalg.norm(f_body_total))
         if f_t_norm > 220.0:
             f_body_total *= 220.0 / f_t_norm
+            f_body_lift *= 220.0 / f_t_norm
         # Distribute whole-body lift & drag across pelvis (62%) and torso (38%) near physical CP
         data.xfrc_applied[self._pelvis_bid, 0:3] += 0.62 * f_body_total
         data.xfrc_applied[self._torso_bid, 0:3] += 0.38 * f_body_total
@@ -875,6 +876,7 @@ class SkiJumpingEvent(BaseOlympicEvent):
             fn = float(np.linalg.norm(f_s_tot))
             if fn > 140.0:
                 f_s_tot *= 140.0 / fn
+                f_s_lift *= 140.0 / fn
             # Authentic thin-airfoil center-of-pressure shift with angle of attack
             # (CP shifts forward toward quarter-chord at lower AoA and aft at higher AoA)
             cp_offset = 0.02 + 0.09 * math.cos(2.0 * alpha_ski)

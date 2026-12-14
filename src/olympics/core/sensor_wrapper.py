@@ -57,8 +57,6 @@ LEGAL_TACTILE_CONTACT_KEYS: frozenset[str] = frozenset(
         "struck",
         "pole_planted",
         "pole_released",
-        "airborne",
-        "landed",
         "left_contact",
         "right_contact",
     }
@@ -90,6 +88,9 @@ LEGAL_REAL_SENSOR_AUX_KEYS: frozenset[str] = (
 # Canonical privileged world-state keys that must NEVER appear when strip_privileged_state=True.
 FORBIDDEN_PRIVILEGED_KEYS: frozenset[str] = frozenset(
     {
+        # Judge-derived phases can reveal crossing a fixed course coordinate.
+        "airborne",
+        "landed",
         "root_pos",
         "root_quat",
         "root_linvel",

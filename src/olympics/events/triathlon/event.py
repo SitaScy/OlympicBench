@@ -1258,6 +1258,10 @@ class TriathlonEvent(BaseOlympicEvent):
             self.aero_torso.apply(model, data, active=True)
 
     def post_substep(self, model: mujoco.MjModel, data: mujoco.MjData) -> None:
+        # Keep simulating the replay tail, but freeze all race state on the
+        # first foul. Coasting after a fall cannot advance a split or a score.
+        if self.first_foul_time is not None:
+            return
         cur_t = float(data.time)
 
         if self.stage == STAGE_SWIM:
@@ -1397,27 +1401,21 @@ class TriathlonEvent(BaseOlympicEvent):
             reach_x = self._swim_reach_x(data)
             dist_next = max(0.0, SWIM_END_X_M - reach_x)
             stage_prog = float(np.clip((reach_x - SWIM_START_X_M) / SWIM_DIST_M, 0.0, 1.0))
-            total_prog = float(np.clip((reach_x - SWIM_START_X_M) / TOTAL_COURSE_DIST_M, 0.0, 1.0))
+            total_prog = stage_prog * SWIM_DIST_M / TOTAL_COURSE_DIST_M
             stage_elapsed = t
         elif self.stage == STAGE_BIKE:
             bx = float(bike_pos[0])
             dist_next = max(0.0, BIKE_END_X_M - bx)
             stage_prog = float(np.clip((bx - BIKE_START_X_M) / BIKE_DIST_M, 0.0, 1.0))
-            total_prog = float(
-                np.clip((SWIM_DIST_M + max(0.0, bx - BIKE_START_X_M)) / TOTAL_COURSE_DIST_M, 0.0, 1.0)
-            )
+            total_prog = (SWIM_DIST_M + stage_prog * BIKE_DIST_M) / TOTAL_COURSE_DIST_M
             stage_elapsed = max(0.0, t - (self.t1_time or 0.0))
         else:
             rx = float(data.xpos[self._torso_id][0])
             dist_next = max(0.0, FINISH_X_M - rx)
             stage_prog = float(np.clip((rx - RUN_START_X_M) / RUN_DIST_M, 0.0, 1.0))
-            total_prog = float(
-                np.clip(
-                    (SWIM_DIST_M + BIKE_DIST_M + max(0.0, rx - RUN_START_X_M)) / TOTAL_COURSE_DIST_M,
-                    0.0,
-                    1.0,
-                )
-            )
+            total_prog = (
+                SWIM_DIST_M + BIKE_DIST_M + stage_prog * RUN_DIST_M
+            ) / TOTAL_COURSE_DIST_M
             stage_elapsed = max(0.0, t - (self.t2_time or 0.0))
 
         obs["stage"] = stage_onehot
@@ -1484,19 +1482,18 @@ class TriathlonEvent(BaseOlympicEvent):
         )
         disqualifying_fouls = {"CORRIDOR_FOUL", "BOTTOM_WALK_FOUL"}
         has_dq_foul = any(f.code in disqualifying_fouls for f in self.fouls)
-        start_rx = getattr(self, "_start_reach_x", SWIM_START_X_M + 0.6)
-        passive_drift = (
-            max(0.0, float(self.current_vec[0])) * float(data.time)
-            if self.stage == STAGE_SWIM
-            else 0.0
-        )
-        # Neither automatic transition contributes distance to partial credit.
-        transitions = 0.0
-        if self.stage >= STAGE_BIKE:
-            transitions += BIKE_START_X_M - SWIM_END_X_M
-        if self.stage == STAGE_RUN:
-            transitions += RUN_START_X_M - BIKE_END_X_M
-        prog_dist = float(self.max_x_m - start_rx) - passive_drift - transitions
+        # Credit only completed legs plus distance inside the current leg.
+        # Never count either hand-off, or overshoot on the first foul tick.
+        if self.stage == STAGE_SWIM:
+            elapsed = self.first_foul_time if self.first_foul_time is not None else data.time
+            drift = max(0.0, float(self.current_vec[0])) * elapsed
+            prog_dist = min(SWIM_DIST_M, self.max_x_m - self._start_reach_x - drift)
+        elif self.stage == STAGE_BIKE:
+            bike = float(np.clip(self.max_x_m - BIKE_START_X_M, 0.0, BIKE_DIST_M))
+            prog_dist = SWIM_DIST_M + bike
+        else:
+            run = float(np.clip(self.max_x_m - RUN_START_X_M, 0.0, RUN_DIST_M))
+            prog_dist = SWIM_DIST_M + BIKE_DIST_M + run
         if valid:
             partial_progress = 1.0
         elif not has_dq_foul and prog_dist >= 0.8:

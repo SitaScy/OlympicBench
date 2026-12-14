@@ -2,7 +2,7 @@
 // static_geoms at their exact positions: polyurethane runway with lines, painted takeoff
 // board, plasticine indicator, aluminium pit edging, distance markers, and a deformable sand
 // pit that takes footprints and the landing crater from the recorded contacts, sprays sand
-// on impact, and carries the projected WR line and each entrant's mark. Field hardware:
+// on impact, and carries the projected target line and each entrant's mark. Field hardware:
 // an LED distance board at the end of each pit, an ultrasonic wind gauge beside each runway
 // reading the attempt's recorded wind, and a broadcast camera past the pits. A foul raises
 // the red flag, lights the plasticine and prints its reason beside the runway.
@@ -13,7 +13,8 @@ import type { Entrant } from '../../entrants/entrant';
 import { analyzeContacts } from './contacts';
 import { MarkFlag } from './flags';
 import { LedBoard, boardOnPosts, tallyMaterial, tvCamera, windGauge } from './hardware';
-import { JumpScene, WR_ANCHOR, boxRect, easeOut, foulTime, geomBox, legible, markTime, runwayColor, slab } from './jumpscene';
+import { jumpAnchor } from '../../core/jump-anchor';
+import { JumpScene, boxRect, easeOut, foulTime, geomBox, legible, markTime, runwayColor, slab } from './jumpscene';
 import { canvasTexture, font, graphicLabel } from './labels';
 import { boardMaterial, clayMaterial, paintMaterial, powderCoatMaterial, trackMaterial } from './materials';
 import { SandPit } from './sand';
@@ -57,7 +58,7 @@ export class LongJumpScene extends JumpScene {
   }
 
   protected override actionRange(): [number, number] {
-    return [-0.6, (WR_ANCHOR.long_jump ?? 2.4) + 0.6];
+    return [-0.6, 3.0];
   }
 
   protected async dress(ctx: StageContext): Promise<void> {
@@ -66,8 +67,8 @@ export class LongJumpScene extends JumpScene {
     const pit = pitG ? boxRect(pitG) : { x0: 0.2, x1: 8, y0: -1.4, y1: 1.4, top: 0, bottom: -0.2 };
     const physics = (this.header?.physics ?? {}) as { takeoff_line_x?: number };
     const takeoffX = physics.takeoff_line_x ?? 0;
-    const wrX = takeoffX + (WR_ANCHOR.long_jump ?? 2.4);
-
+    const target = jumpAnchor(this.entrants);
+    const wrX = target && takeoffX + target.metres <= pit.x1 ? takeoffX + target.metres : undefined;
 
     const runwayG = this.geom('runway_track');
     const runCol = runwayColor(runwayG);
@@ -77,8 +78,10 @@ export class LongJumpScene extends JumpScene {
     const curbMat = this.track(powderCoatMaterial('#d2d2cc', 0.55));
     const markerWhite = this.track(powderCoatMaterial('#f2f2f2', 0.5));
     const markerYellow = this.track(powderCoatMaterial('#f2c21b', 0.45));
-    const wrLabel = graphicLabel([{ text: `WR  ${(WR_ANCHOR.long_jump ?? 2.4).toFixed(2)} m`, size: 112, weight: 900 }], 640, 160);
-    this.disposables.push(wrLabel);
+    const wrLabel = wrX !== undefined && target
+      ? graphicLabel([{ text: target.label, size: 82, weight: 900 }], 640, 160)
+      : null;
+    if (wrLabel) this.disposables.push(wrLabel);
     const numberTex = new Map<number, ReturnType<typeof canvasTexture>>();
 
     const density = tier === 'ultra' ? 1.3 : tier === 'high' ? 1 : tier === 'medium' ? 0.7 : 0.35;
@@ -112,7 +115,7 @@ export class LongJumpScene extends JumpScene {
         }
       }
       // sand
-      const sand = new SandPit(pit, { texel, meshStep, fineUntil: Math.min(pit.x1, wrX + 1.6), wrX, wrLabel, originX: takeoffX, seed: 7 + i * 13 });
+      const sand = new SandPit(pit, { texel, meshStep, fineUntil: Math.min(pit.x1, takeoffX + 4), wrX, wrLabel, originX: takeoffX, seed: 7 + i * 13 });
       lane.add(sand.mesh);
       this.disposables.push(sand);
       if (e) {

@@ -428,6 +428,7 @@ class GolfDriveEvent(BaseOlympicEvent):
         self._head_geom = model.geom("clubhead_geom").id
         self._ball_geom = model.geom("golf_ball_geom").id
         self._turf = model.geom("fairway_turf").id
+        self._robot_root = model.body("pelvis").id
         self._feet = {model.body(name).id for name in G1_FOOT_BODY_NAMES}
         self._max_club_turf_mm = 0.0
         self._max_club_ball_mm = 0.0
@@ -519,6 +520,8 @@ class GolfDriveEvent(BaseOlympicEvent):
                         and TEE_BOX_Y_RANGE[0] <= y <= TEE_BOX_Y_RANGE[1]
                     ):
                         self.record_foul("TEE_BOX_FALL_FOUL", "Foot landed outside the tee box")
+                elif model.body_rootid[model.geom_bodyid[other]] == self._robot_root:
+                    self.record_foul("TEE_BOX_FALL_FOUL", "Non-foot body touched the turf")
             if self._ball_geom not in pair:
                 continue
             other = contact.geom1 if contact.geom2 == self._ball_geom else contact.geom2

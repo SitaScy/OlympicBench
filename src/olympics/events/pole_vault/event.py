@@ -35,6 +35,7 @@ UPRIGHT_Y = 1.40  # Upright standard lateral offset (m)
 BAR_HALF_SPAN = 1.35  # Legal lateral crossing span between standards (m)
 BAR_KNOCK_TOL = 0.05  # Crossbar knocked threshold (bar_z < H_BAR - 0.05)
 BAR_STABILITY_S = 0.60  # Required post-crossing crossbar intact duration (s)
+LANDING_STABILITY_S = 0.45
 
 MAT_X_MIN = 0.45
 MAT_X_MAX = 3.20
@@ -486,7 +487,7 @@ class PoleVaultEvent(BaseOlympicEvent):
         bend_angles = np.array([float(data.qpos[a]) for a in self._bend_qpos_adrs], dtype=np.float64)
         energy = float(0.5 * POLE_STIFFNESS * np.sum(bend_angles * bend_angles))
         self.max_elastic_energy_j = max(self.max_elastic_energy_j, energy)
-        if planted:
+        if planted and self._all_crossed_time is None:
             self._plant_energy = max(self._plant_energy, energy)
         max_bend = float(np.max(np.abs(bend_angles)))
         self.max_pole_bend_rad = max(self.max_pole_bend_rad, max_bend)
@@ -513,13 +514,19 @@ class PoleVaultEvent(BaseOlympicEvent):
             self._min_cross_z = min(self._min_cross_z, height)
         if self._all_crossed_time is None and self._clearance.low[:, 0].min() > BAR_X:
             self._all_crossed_time = float(data.time)
+            if not self.pole_planted or self._plant_energy < MIN_PLANT_ENERGY_J:
+                self.record_foul("INSUFFICIENT_BEND", "Completed crossing before loading the pole")
 
-        if (
-            self._all_crossed_time is not None and not self.landed_on_mat
-            and any(gid == self._mat for _, gid, _ in ground_contacts(model, data))
+        # Reaching down to the mat while still holding the pole is a foul
+        # even if the trailing leg has not yet cleared the bar.
+        if not self.landed_on_mat and any(
+            gid == self._mat for _, gid, _ in ground_contacts(model, data)
         ):
-            self.landed_on_mat = True
-            self.land_time = float(data.time)
+            if not (self.grip_right.released and self.grip_left.released):
+                self.record_foul("NO_RELEASE", "Both hands must release before mat contact")
+            if self._all_crossed_time is not None:
+                self.landed_on_mat = True
+                self.land_time = float(data.time)
 
     def get_obs(self, model: mujoco.MjModel, data: mujoco.MjData) -> dict[str, np.ndarray]:
         obs = get_g1_base_obs(model, data)
@@ -553,7 +560,7 @@ class PoleVaultEvent(BaseOlympicEvent):
             and self.land_time is not None
             and self._all_crossed_time is not None
             and (data.time - self._all_crossed_time) >= BAR_STABILITY_S
-            and (data.time - self.land_time) >= 0.45
+            and (data.time - self.land_time) >= LANDING_STABILITY_S
             and data.time >= 2.60
         )
 
@@ -595,11 +602,18 @@ class PoleVaultEvent(BaseOlympicEvent):
             self._all_crossed_time is not None
             and (float(data.time) - self._all_crossed_time) >= BAR_STABILITY_S
         )
+        landing_complete = (
+            self.land_time is not None
+            and self._all_crossed_time is not None
+            and self.land_time >= self._all_crossed_time
+            and data.time - self.land_time >= LANDING_STABILITY_S - 1e-9
+        )
         clearance = self._min_cross_z if math.isfinite(self._min_cross_z) else 0.0
 
         if (
             not all_crossed
             or not self.landed_on_mat
+            or not landing_complete
             or not bar_stable
             or not on_mat
             or self._crossed_outside_uprights

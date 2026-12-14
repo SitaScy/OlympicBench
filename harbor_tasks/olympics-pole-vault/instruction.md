@@ -16,6 +16,8 @@ Control a full-body 3D **Unitree G1 humanoid (43 DoF, with Dex3 hands)** carryin
 2. **`NO_PLANT_FOUL` / `INSUFFICIENT_BEND` / `NO_RELEASE`** While both grips are active, the tip must contact the stopper inside the box and store at least 10 J during that contact. The athlete must then release the pole.
 3. **`NO_CROSSING_FOUL`**: Athlete fails to cross all body segments cleanly over the bar plane (`x = 0.35 m`, between the standards `|y| <= 1.35 m`, lowest body part `>= 0.60 m`) and land on the mat (`x in [0.45, 3.20] m`, `|y| <= 1.50 m`).
 
+The pole must reach the energy threshold before the athlete completes the crossing. Release both grips before landing and allow at least 0.45 s after mat contact for the judge to finish observing the landing.
+
 ## Scoring
 - **Raw metric**: Clean vertical clearance height (`m`, higher is better) of the athlete's lowest body part as it crosses the crossbar plane `x = 0.35 m` (only valid when the pole was planted, the bar stays intact for `>= 0.60 s`, and the athlete lands on the mat). The judge uses the union of world-axis-aligned collision boxes at both ends of each 2 ms step, in either crossing direction. Oblique limbs can yield conservative estimates.
 - **Medal thresholds** · Bronze `0.65 m` (400 pts), Silver `0.88 m` (650 pts), Gold `1.0 m` (850 pts), Benchmark anchor `6.31 m` (1000 pts).

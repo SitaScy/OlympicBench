@@ -18,8 +18,10 @@ Control a full-body 3D **Unitree G1 humanoid (43 DoF, with Dex3 hands)** to jump
 
 ## Official Rules & Fouls
 1. **`BAR_KNOCKED_FOUL`**: The physical crossbar is dislodged from its pegs (`bar_z < 0.40 m`) at any point before the `0.60 s` post-landing settle window finishes.
-2. **`NO_CROSSING_FOUL`**: The athlete fails to cross cleanly between the upright standards (`|y| ≤ 1.40 m`) over `x = 0.0 m` onto the landing mat (`x > 0.20 m`) and complete the `0.60 s` settle window within the `5.0 s` episode limit.
+2. **`NO_CROSSING_FOUL`**: The athlete fails to cross cleanly between the upright standards (`|y| ≤ 1.40 m`) over `x = 0.0 m` onto the landing mat (`x > 0.20 m`) and complete the `0.60 s` settle window within the `5.0 s` episode limit. At the end every collision box must be past the bar and the pelvis must remain above the mat.
 3. **`UNDER_BAR_FOUL`**: Any body collision geometry crosses the bar plane `x = 0.0 m` below the nominal bar height (`z < 0.45 m`).
+
+4. **`TAKEOFF_FOUL`**: Only the feet may support the athlete on the runway before landing. This simulation permits two-foot takeoff.
 
 ## Scoring
 - **Raw metric**: Clean minimum vertical clearance height (`m`, higher is better) across all G1 body collision geometries as they cross the vertical bar plane `x = 0.0 m`, valid only if the crossbar remains intact on its pegs for `0.60 s` after landing. The judge uses the union of world-axis-aligned collision boxes at both ends of each 2 ms step, in either crossing direction. Oblique limbs can yield conservative estimates.

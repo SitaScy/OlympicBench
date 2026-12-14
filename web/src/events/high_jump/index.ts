@@ -1,7 +1,7 @@
 // High jump: one fan apron across all lanes, and per entrant a quilted landing mat, two
 // anodised standards on cast-iron bases with cm scales and the FK crossbar (falls exactly
 // as recorded when knocked), an LED bar-height board (O / X once the attempt is judged).
-// The entrant's clearance (lowest body height over the bar plane) and the WR anchor are
+// The entrant's clearance (lowest body height over the bar plane) and the simulation target are
 // glowing virtual lines in the bar plane with camera-facing captions; a flag shows valid
 // (team colour) or foul, and a foul also prints its reason on the apron.
 import { CylinderGeometry, Group, Mesh, type Material, type Object3D, Shape, ShapeGeometry } from 'three/webgpu';
@@ -12,7 +12,8 @@ import { buildCrossbar, isCrossbarBody } from '../../equipment/crossbar';
 import { MarkFlag } from '../long_jump/flags';
 import { LedBoard, boardOnPosts, tallyMaterial, tvCamera } from '../long_jump/hardware';
 import { HeightLine } from '../long_jump/heightline';
-import { JumpScene, WR_ANCHOR, boxRect, easeOut, foulTime, legible, markTime, runwayColor, slab } from '../long_jump/jumpscene';
+import { jumpAnchor } from '../../core/jump-anchor';
+import { JumpScene, boxRect, easeOut, foulTime, legible, markTime, runwayColor, slab } from '../long_jump/jumpscene';
 import { scaleTexture } from '../long_jump/labels';
 import { buildMat } from '../long_jump/mat';
 import { anodisedMaterial, castIronMaterial, paintMaterial, powderCoatMaterial, rubberMaterial, trackMaterial } from '../long_jump/materials';
@@ -128,6 +129,7 @@ export class HighJumpScene extends JumpScene {
       scale,
     };
     const hw = this.hardware();
+    const target = jumpAnchor(this.entrants);
 
     this.lanes.forEach((lane, i) => {
       const e = this.entrants[i];
@@ -144,12 +146,13 @@ export class HighJumpScene extends JumpScene {
       stand.position.set(this.barX() - 0.55, this.postY() + 0.62, 0);
       stand.rotation.z = 0.25;
       lane.add(stand);
-      // WR anchor line (gold) in every lane; its caption only on the lane nearest the camera
-      const wr = new HeightLine({ x: this.barX(), halfSpan: this.halfSpan(), z: WR_ANCHOR.high_jump, color: '#ffb52e', intensity: 4 });
-      wr.set(1);
-      lane.add(wr.group);
-      this.disposables.push(wr);
-      this.caption(i, WR_ANCHOR.high_jump, `WR  ${WR_ANCHOR.high_jump.toFixed(2)} m`, '#ffc04a', true, wr);
+      if (target && target.metres <= postH) {
+        const line = new HeightLine({ x: this.barX(), halfSpan: this.halfSpan(), z: target.metres, color: '#ffb52e', intensity: 4 });
+        line.set(1);
+        lane.add(line.group);
+        this.disposables.push(line);
+        this.caption(i, target.metres, target.label, '#ffc04a', true, line);
+      }
       if (e) {
         lane.add(this.nameGraphic(e, { x0: -2.7, x1: -1.0, y0: -0.75, y1: -0.43 }, 0.0045));
         this.fx.push(this.laneFx(e, i, lane, board));

@@ -92,7 +92,7 @@ export interface TierBadge {
 }
 
 const TIERS: Record<string, [Tier, string]> = {
-  world_record: ['record', 'World record'],
+  world_record: ['record', 'Sim target'],
   gold: ['gold', 'GOLD tier'],
   silver: ['silver', 'SILVER tier'],
   bronze: ['bronze', 'BRONZE tier'],

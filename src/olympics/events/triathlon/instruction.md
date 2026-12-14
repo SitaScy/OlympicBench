@@ -32,6 +32,7 @@ The swim leg shares the pool sprint’s local wrist and ankle loads, kick speed 
 4. **`RUN_FALL_DNF`**: Falling during the Run leg (`torso_z < 0.36 m`) or failing to cross the `x = 56.0 m` finish arch within `65.0 s`.
 
 ## Scoring
+- DNF progress stops at the first foul. The replay continues for 0.25 s after a fall, with no further credit. Progress counts up to 12 m of swimming, 30 m of cycling and 12 m of running, excluding both transfers. A corridor or pool-bottom foul forfeits all partial credit.
 - **Raw metric**: Total triathlon finish time in seconds (`s`, **lower is better**), with per-leg splits recorded in `metrics` (`swim_split_s`, `bike_split_s`, `run_split_s`, `t1_time_s`, `t2_time_s`).
 - **Medal thresholds** · Bronze `35.0 s` (400 pts), Silver `26.0 s` (650 pts), Gold `20.0 s` (850 pts), Benchmark anchor `13.6 s` (1000 pts).
 - Scores interpolate linearly between thresholds through Gold. Above Gold, scores follow a logarithmic curve up to 1200 points.

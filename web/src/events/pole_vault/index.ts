@@ -2,7 +2,7 @@
 // walls and stop board with its rubber pad, exactly as in the header), box flanks, a
 // quilted landing mat, two tall anodised standards on cast-iron bases with cm scales and
 // bolted peg carriages, the FK crossbar, an LED bar-height board, and the vaulting pole as
-// one smooth bending fibreglass tube through the 7 recorded segment poses. Clearance + WR
+// one smooth bending fibreglass tube through the 7 recorded segment poses. Clearance + target
 // virtual lines with camera-facing captions and a valid/foul flag as in high jump.
 import { BoxGeometry, CylinderGeometry, Group, type Material, Mesh, type Object3D } from 'three/webgpu';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -15,7 +15,8 @@ import { scaleTexture } from '../long_jump/labels';
 import { MarkFlag } from '../long_jump/flags';
 import { LedBoard, boardOnPosts, tallyMaterial, tvCamera } from '../long_jump/hardware';
 import { HeightLine } from '../long_jump/heightline';
-import { JumpScene, WR_ANCHOR, boxRect, easeOut, foulTime, geomBox, legible, markTime, runwayColor, scaleTape, slab } from '../long_jump/jumpscene';
+import { jumpAnchor } from '../../core/jump-anchor';
+import { JumpScene, boxRect, easeOut, foulTime, geomBox, legible, markTime, runwayColor, scaleTape, slab } from '../long_jump/jumpscene';
 import { buildMat } from '../long_jump/mat';
 import {
   anodisedMaterial,
@@ -114,6 +115,7 @@ export class PoleVaultScene extends JumpScene {
     scale.color.set('#c9c6bf');
     scale.map = scaleTexture(stdH, this.disposables);
     const hw = this.hardware();
+    const target = jumpAnchor(this.entrants);
 
     this.lanes.forEach((lane, i) => {
       const e = this.entrants[i];
@@ -133,11 +135,13 @@ export class PoleVaultScene extends JumpScene {
       stand.position.set(this.barX() - 0.75, this.captionStandard().y + 0.7, 0);
       stand.rotation.z = 0.25;
       lane.add(stand);
-      const wr = new HeightLine({ x: this.barX(), halfSpan: this.halfSpan(), z: WR_ANCHOR.pole_vault, color: '#ffb52e', intensity: 4 });
-      wr.set(1);
-      lane.add(wr.group);
-      this.disposables.push(wr);
-      this.caption(i, WR_ANCHOR.pole_vault, `WR  ${WR_ANCHOR.pole_vault.toFixed(2)} m`, '#ffc04a', true, wr);
+      if (target && target.metres <= stdH) {
+        const line = new HeightLine({ x: this.barX(), halfSpan: this.halfSpan(), z: target.metres, color: '#ffb52e', intensity: 4 });
+        line.set(1);
+        lane.add(line.group);
+        this.disposables.push(line);
+        this.caption(i, target.metres, target.label, '#ffc04a', true, line);
+      }
       if (e) {
         lane.add(this.nameGraphic(e, { x0: -3.4, x1: -1.7, y0: -1.05, y1: -0.73 }, 0.0012));
         this.fx.push(this.laneFx(e, i, lane, board));

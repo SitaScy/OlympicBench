@@ -29,8 +29,8 @@ import { type HardwareKit, hardwareKit } from './hardware';
 import { HeightLine, ScreenLabel, type ScreenRect, robotRect } from './heightline';
 import { NightRig } from './nightrig';
 
-/** EventMeta.world_record_anchor (src/olympics/events/<id>/event.py): 1000 points. */
-export const WR_ANCHOR: Record<string, number> = { long_jump: 2.4, high_jump: 1.72, pole_vault: 1.2 };
+/** Legacy export for consumers of the current scoring targets. */
+export { JUMP_ANCHORS as WR_ANCHOR } from '../../core/jump-anchor';
 
 export interface Disposable {
   dispose(): void;
@@ -144,7 +144,7 @@ export function foulTime(e: Entrant): number | null {
   return m ? m.t - e.anchor : null;
 }
 
-/** A WR or clearance caption tied to a lane's bar plane. */
+/** A benchmark or clearance caption tied to a lane's bar plane. */
 interface HeightCaption {
   label: ScreenLabel;
   lane: number;
@@ -392,7 +392,7 @@ export abstract class JumpScene extends GenericEventScene {
   }
 
   /**
-   * Registers a height caption for a lane's bar plane. `single` captions (the WR) are shown
+   * Registers a height caption for a lane's bar plane. `single` captions (the benchmark target) are shown
    * only on the lane nearest the camera; the others hide when they get too small to read.
    */
   protected caption(lane: number, z: number, text: string, color: string, single: boolean, line: HeightLine | null): ScreenLabel {
@@ -483,7 +483,7 @@ export abstract class JumpScene extends GenericEventScene {
       m.position.addScaledVector(right, (ax >= mid ? 1 : -1) * (m.scale.x * 0.5 + m.scale.y * 0.3));
       m.updateMatrixWorld();
     }
-    // a clearance close to the WR height would print over the WR caption: stack them
+    // a clearance close to the target height would print over the target caption: stack them
     const up = this._p.set(0, 1, 0).applyQuaternion(cam.quaternion);
     for (const a of this.captions) {
       if (!a.single || !a.label.mesh.visible) continue;

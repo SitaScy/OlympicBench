@@ -95,7 +95,7 @@ describe('bench record', () => {
 
 describe('benchmark tier badge', () => {
   it('maps every medal value in the index', () => {
-    expect(tierBadge({ medal: 'WORLD_RECORD', normalized_score: 1034.6 })).toMatchObject({ tier: 'record', label: 'World record', pts: '1035 pts' });
+    expect(tierBadge({ medal: 'WORLD_RECORD', normalized_score: 1034.6 })).toMatchObject({ tier: 'record', label: 'Sim target', pts: '1035 pts' });
     expect(tierBadge({ medal: 'GOLD', normalized_score: 927.4 }).text).toBe('GOLD tier · 927 pts');
     expect(tierBadge({ medal: 'silver', normalized_score: null }).text).toBe('SILVER tier');
     expect(tierBadge({ medal: 'BRONZE', normalized_score: 600 }).tier).toBe('bronze');
