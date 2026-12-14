@@ -468,10 +468,14 @@ class ReferencePolicy(AthletePolicy):
         recovering = self._gait is _RECOVERY or self._gait is _SOFT_LANDING
         on_time = -0.10 <= phase_error <= 0.025 and not recovering
         in_stride = on_time and self._gait is _STRIDE and abs(y) < 0.32 and abs(yaw) < 0.28
+        # With lateral drift the first landing needs more forward lean to
+        # keep the supporting foot under the runner.
+        drifting = self._gait is _RUN_UP and abs(vy) >= 0.12
+        min_pitch = 0.065 if drifting else 0.03
         balanced = (
             abs(y) < 0.20
             and abs(yaw) < 0.25
-            and 0.03 < pitch < 0.12
+            and min_pitch < pitch < 0.12
             and vx < 2.52
             and abs(phase_error) < 0.07
         )
@@ -486,8 +490,9 @@ class ReferencePolicy(AthletePolicy):
         self.phase = (0.5 if self._lead == "right" else 0.0) + 0.043
         # The first takeoff is sensitive to lateral drift from the start.
         # Reserve the longer flight for a steady approach.
-        if self._gait is _RUN_UP and abs(vy) >= 0.12:
-            self._swing = _UPRIGHT_FRAMES if pitch < 0.075 or on_time else _SHORT_FRAMES
+        if drifting:
+            tuck_early = on_time or pitch < 0.075 or abs(vy) > 0.30
+            self._swing = _UPRIGHT_FRAMES if tuck_early else _SHORT_FRAMES
         else:
             self._swing = _FULL_FRAMES if on_time else _SHORT_FRAMES
         self._jump_step = 0
