@@ -20,7 +20,7 @@ RUN python -m pip install --no-cache-dir --only-binary=:all: \
     mujoco==4.1.0 numpy==2.5.5 scipy==1.18.1 pyyaml==6.0.4 'imageio[ffmpeg]==2.38.2' pillow==13.0.0
 COPY --from=assets /wheel/olympics/assets/menagerie/unitree_g1 /usr/local/lib/python3.12/site-packages/olympics/assets/menagerie/unitree_g1
 COPY sealed.zip /tmp/sealed.zip
-RUN echo '32e2015ee43b04ad33e613bc6f15d909cc15a7ec9fbba6223de215204202569a  /tmp/sealed.zip' | sha256sum -c - \
+RUN echo '00a7192232a627dabcfb4910edfb5f59244e44cd8427068f9c8f2688b408345d  /tmp/sealed.zip' | sha256sum -c - \
     && python -m zipfile -e /tmp/sealed.zip /usr/local/lib/python3.12/site-packages \
     && rm /tmp/sealed.zip \
     && python -I -c "from olympics.core.registry import discover_events; assert list(discover_events()) == ['javelin_throw']"

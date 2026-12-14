@@ -20,7 +20,7 @@ RUN python -m pip install --no-cache-dir --only-binary=:all: \
     mujoco==4.1.0 numpy==2.5.5 scipy==1.18.1 pyyaml==6.0.4 'imageio[ffmpeg]==2.38.2' pillow==13.0.0
 COPY --from=assets /wheel/olympics/assets/menagerie/unitree_g1 /usr/local/lib/python3.12/site-packages/olympics/assets/menagerie/unitree_g1
 COPY sealed.zip /tmp/sealed.zip
-RUN echo 'fcf1d599585257860d61ab95b9620a4577eb1229aec5f3de30ad23adc8132ec8  /tmp/sealed.zip' | sha256sum -c - \
+RUN echo 'd7b9f8344c64197e0b8f38296095e03815c6f9b5804f160cf779dca42e0fa20e  /tmp/sealed.zip' | sha256sum -c - \
     && python -m zipfile -e /tmp/sealed.zip /usr/local/lib/python3.12/site-packages \
     && rm /tmp/sealed.zip \
     && python -I -c "from olympics.core.registry import discover_events; assert list(discover_events()) == ['sprint_100m']"

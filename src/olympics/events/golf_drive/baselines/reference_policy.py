@@ -1,22 +1,16 @@
-"""Reference baseline for Golf Long Drive: pose-adjusted drive with a recovery step."""
+"""A timed golf drive with a settling phase, weight transfer and recovery step."""
 
 from __future__ import annotations
 
-import math
 from typing import Any
 
 import numpy as np
 
 from olympics.sdk import AthletePolicy, G1StandingHelper
 
-_NOMINAL_GOLFER_XY = np.array([0.359139, 0.473940], dtype=np.float64)
-_NOMINAL_GOLFER_YAW = -1.980949
-_NOMINAL_REACH = float(
-    np.dot(
-        -_NOMINAL_GOLFER_XY,
-        np.array([math.cos(_NOMINAL_GOLFER_YAW), math.sin(_NOMINAL_GOLFER_YAW)]),
-    )
-)
+# The swing starts after a quiet half-second at address. The 50 Hz
+# controller only needs its local clock. No world coordinates are required.
+ADDRESS_S = 0.50
 
 _STANCE = {
     "left_hip_roll_joint": 0.08,
@@ -64,87 +58,88 @@ _STEP_JOINTS = (
 _SWING = np.array(
     [
         [
-            0.6219546,
-            0.4052228,
-            0.0390353,
-            -0.2998371,
-            -0.5650753,
-            -0.3658927,
-            0.1793884,
-            0.3068966,
-            0.1132202,
-            0.0029796,
+            0.63177193,
+            0.38814881,
+            0.12971593,
+            -0.37754107,
+            -0.63489373,
+            -0.38770969,
+            0.12225015,
+            0.45628835,
+            0.23062748,
+            -0.05332539,
         ],
         [
-            0.8590741,
-            0.3650308,
-            0.0705455,
-            0.1864030,
-            -0.0932139,
-            0.6579074,
-            0.5459522,
-            -0.7545272,
-            0.4920704,
-            0.1433388,
+            0.74998480,
+            0.45900222,
+            0.12730977,
+            0.22713817,
+            -0.17165995,
+            0.62817473,
+            0.54649028,
+            -0.75220040,
+            0.50007021,
+            0.24345761,
         ],
         [
-            0.7257291,
-            -0.1762264,
-            0.0708465,
-            -0.1392676,
-            -0.2182064,
-            -0.3933539,
-            -0.7326446,
-            0.0616849,
-            -0.1998451,
-            0.3900582,
+            0.79467516,
+            -0.12911927,
+            0.05619841,
+            -0.23677107,
+            -0.20787247,
+            -0.24252459,
+            -0.73331150,
+            0.13288097,
+            -0.05153869,
+            0.13473251,
         ],
     ]
 )
-# Transfer weight to the lead foot, then bring the trailing foot under the pelvis.
+
+# Weight transfer and recovery, in _STEP_JOINTS order.
 _STEP = np.array(
     [
         [
-            -0.0679405,
-            -0.4910664,
-            -0.1031473,
-            -0.9455985,
-            0.3040932,
-            -0.0037002,
-            0.0133131,
-            -1.2068463,
-            1.2326281,
-            -0.1264837,
-            0.0843881,
-            -0.1983676,
-            -0.4636011,
-            0.3887440,
-            0.1044558,
-            0.4456391,
-            -0.2755330,
-            0.0856892,
-            -0.0355716,
+            -0.23730810,
+            -0.05142899,
+            -0.69526376,
+            -1.00157476,
+            0.33458121,
+            -0.13294389,
+            0.02602869,
+            -0.65070362,
+            1.41050729,
+            -0.25782299,
+            0.06996929,
+            -0.02999894,
+            0.54968550,
+            0.31494708,
+            -0.00760156,
+            0.98904666,
+            0.25853498,
+            -0.28723245,
+            -0.38024749,
         ],
         [
-            0.2959209,
-            0.4012584,
-            -0.3058517,
-            -0.3258935,
-            0.0503245,
-            -0.0318549,
-            -0.3791052,
-            0.2945216,
-            -0.0623477,
-            -0.4938518,
-            0.3747702,
-            -0.4172484,
-            -0.0662051,
-            -0.0205408,
-            0.2471213,
-            -0.2806959,
-            0.0201885,
-            0.4559618,
-            -0.0070330,
+            0.17230449,
+            0.41480319,
+            -0.43752763,
+            -0.16226350,
+            0.09038046,
+            -0.06404242,
+            0.31572759,
+            0.09028705,
+            -0.10433405,
+            -0.43177493,
+            0.16757522,
+            -0.67072373,
+            0.32642871,
+            0.00662621,
+            0.36483481,
+            -0.35341082,
+            -0.81896802,
+            0.53229944,
+            0.21436668,
         ],
     ]
 )
@@ -154,92 +149,54 @@ class ReferencePolicy(AthletePolicy):
     name = "golf_drive_reference"
 
     def reset(self, meta: dict[str, Any]) -> None:
-        self.helper = G1StandingHelper(meta)
-        self._poses = None
-        self._swing_ids = [self.helper.idx(n + "_joint") for n in _SWING_JOINTS]
-        self._step_ids = [self.helper.idx(n + "_joint") for n in _STEP_JOINTS]
-
-    def _prepare(self, obs: dict[str, np.ndarray]) -> None:
-        rpos = obs["root_pos"][:2]
-        qw, qx, qy, qz = obs["root_quat"]
-        yaw_now = math.atan2(
-            2.0 * (qw * qz + qx * qy),
-            1.0 - 2.0 * (qy * qy + qz * qz),
-        )
-        bpos = obs["ball_pos"][:2]
-        rel = bpos - rpos
-        fwd = np.array([math.cos(yaw_now), math.sin(yaw_now)], dtype=np.float64)
-        reach_now = float(np.dot(rel, fwd))
-        d_reach = reach_now - _NOMINAL_REACH
-        # A full drive puts the ball near the toe of the club face. When
-        # initial alignment is off by about half a ball radius, use a
-        # shorter, flatter swing that keeps both feet planted.
-        offset = obs["clubhead_pos"][:2] - bpos
-        self._drive = (
-            abs(d_reach) <= 0.010
-            and abs(offset[0] + 0.14) <= 0.015
-            and abs(offset[1]) <= 0.012
-            and abs(yaw_now - _NOMINAL_GOLFER_YAW) <= 0.012
-        )
-
-        # Aim relative to the ball. Corrections for lateral wind at the
-        # waist can move the face off the ball before the flight even starts.
-        yaw_adj = _NOMINAL_GOLFER_YAW - yaw_now if self._drive else 0.0
-        reach = 0.018 + d_reach if self._drive else 0.045
-        # The swing starts with neutral shoulders and an open right thumb.
-        base = self.helper.set_joints(
-            self.helper.stand_action,
+        self.helper = h = G1StandingHelper(meta)
+        self._swing_ids = [h.idx(n + "_joint") for n in _SWING_JOINTS]
+        self._step_ids = [h.idx(n + "_joint") for n in _STEP_JOINTS]
+        self.base = h.set_joints(
+            h.stand_action,
             {
                 "left_shoulder_pitch_joint": 0.0,
                 "right_shoulder_pitch_joint": 0.0,
                 "right_hand_thumb_1_joint": 0.724312,
-                "right_wrist_pitch_joint": 0.0 if self._drive else -0.12,
             },
         )
-        finish = self.helper.set_joints(base, _STANCE)
-
-        # Deep full-body coil: waist yaw + shoulder roll/yaw + wrist cock
-        back = self.helper.set_joints(
-            finish,
+        self.address = h.set_joints(self.base, {"right_wrist_pitch_joint": -0.14})
+        self.finish = h.set_joints(self.base, _STANCE)
+        self.back = h.set_joints(
+            self.finish,
             {
-                "waist_yaw_joint": -0.80 + yaw_adj if self._drive else -0.78,
-                "right_shoulder_roll_joint": -1.05 if self._drive else -1.03,
-                "right_shoulder_yaw_joint": -0.55 if self._drive else -0.52,
-                "right_shoulder_pitch_joint": reach,
-                "right_wrist_yaw_joint": -0.85 if self._drive else -0.80,
-                "right_wrist_pitch_joint": 0.0 if self._drive else -0.07,
+                "waist_yaw_joint": -0.80,
+                "right_shoulder_roll_joint": -1.05,
+                "right_shoulder_yaw_joint": -0.55,
+                "right_shoulder_pitch_joint": 0.018,
+                "right_wrist_yaw_joint": -0.85,
             },
         )
-
-        # Explosive kinetic-chain downswing: waist -> shoulder -> wrist release
-        follow = self.helper.set_joints(
-            finish,
+        self.follow = h.set_joints(
+            self.finish,
             {
-                "waist_yaw_joint": 0.68 + yaw_adj if self._drive else 0.632,
-                "right_shoulder_roll_joint": 1.05 if self._drive else 1.123,
-                "right_shoulder_yaw_joint": 0.65 if self._drive else 0.642,
-                "right_shoulder_pitch_joint": reach,
-                "right_wrist_yaw_joint": 0.90 if self._drive else 0.86,
-                "right_wrist_pitch_joint": 0.0 if self._drive else -0.117,
+                "waist_yaw_joint": 0.68,
+                "right_shoulder_roll_joint": 1.05,
+                "right_shoulder_yaw_joint": 0.65,
+                "right_shoulder_pitch_joint": 0.018,
+                "right_wrist_yaw_joint": 0.90,
             },
         )
-
-        self._poses = (base, back, follow, finish)
 
     def act(self, obs: dict[str, np.ndarray]) -> np.ndarray:
-        if self._poses is None:
-            self._prepare(obs)
-        base, back, follow, finish = self._poses
-        t = float(obs["time"][0])
+        # Keep phase boundaries independent of floating-point accumulation
+        # when the simulator subdivides a control tick around impact.
+        t = round(float(obs["time"][0]) - ADDRESS_S, 9)
+        h = self.helper
+        if t < 0.0:
+            return self.address.copy()
         if t < 0.56:
-            a = self.helper.blend(base, back, t / 0.476)
+            a = h.blend(self.base, self.back, t / 0.476)
         elif t < 0.78:
-            a = self.helper.blend(back, follow, (t - 0.56) / (0.06 if self._drive else 0.064))
+            a = h.blend(self.back, self.follow, (t - 0.56) / 0.06)
         else:
-            a = self.helper.blend(follow, finish, (t - 0.78) / 0.60)
+            a = h.blend(self.follow, self.finish, (t - 0.78) / 0.60)
 
-        if not self._drive:
-            return a
         if 0.40 < t < 0.76:
             phase = np.interp(t, [0.40, 0.54, 0.62, 0.72], [0, 1, 2, 3])
             i = min(int(phase), 2)

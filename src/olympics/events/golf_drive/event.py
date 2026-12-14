@@ -345,12 +345,13 @@ class GolfDriveEvent(BaseOlympicEvent):
         face_vis.contype = 0
         face_vis.conaffinity = 0
 
-        # Titanium driver face - golf ball contact pair (realistic elastic COR + clean backspin)
+        # With 15.625 us impact steps the reference strike lasts about 0.38 ms
+        # and the relative normal separation/approach speed ratio is about 0.78.
         impact_pair = spec.add_pair()
         impact_pair.geomname1 = "clubhead_geom"
         impact_pair.geomname2 = "golf_ball_geom"
         impact_pair.condim = 3
-        impact_pair.solref = [0.006, 0.30]
+        impact_pair.solref = [0.0015, 0.08]
         impact_pair.solimp = [0.95, 0.99, 0.001, 0.5, 2.0]
         impact_pair.friction = [0.028, 0.028, 0.001, 0.0001, 0.0001]
 
@@ -424,11 +425,14 @@ class GolfDriveEvent(BaseOlympicEvent):
 
         self._club_contact = False
         self.impact_club_speed = 0.0
+        self._head_geom = model.geom("clubhead_geom").id
         self._ball_geom = model.geom("golf_ball_geom").id
         self._turf = model.geom("fairway_turf").id
         self._feet = {model.body(name).id for name in G1_FOOT_BODY_NAMES}
         self._max_club_turf_mm = 0.0
         self._max_club_ball_mm = 0.0
+        self._contact_time_s = 0.0
+        self._contact_substeps = 0
         self._clubhead_vel = np.zeros(3, dtype=np.float64)
 
         self.struck = False
@@ -440,6 +444,26 @@ class GolfDriveEvent(BaseOlympicEvent):
         self.max_ball_height = TEE_TOP_Z + BALL_RADIUS
         self.impact_pos = None
         self.impact_time = None
+
+    # Resolve an impact with roughly two dozen integration steps. The
+    # controller still holds its action for the full 20 ms control tick.
+    impact_dt = 0.002 / 128
+
+    def physics_subdivisions(self, model: mujoco.MjModel, data: mujoco.MjData) -> int:
+        # mj_step leaves geom_xpos at the start of the preceding step.
+        # Cover that step as well as the next, including the rotational
+        # speed of the outermost point plus a 1 cm acceleration margin.
+        head = self._head_geom
+        gap = mujoco.mj_geomDistance(model, data, self._ball_geom, head, 1.0, None)
+        if gap >= 1.0:
+            return 1
+        relative = self._clubhead_vel - data.joint("ball_freejoint").qvel[:3]
+        omega = data.joint("club_freejoint").qvel[3:]
+        speed = np.linalg.norm(relative) + model.geom_rbound[head] * np.linalg.norm(omega)
+        dt = model.opt.timestep
+        if self._club_contact or gap <= 0.010 + 2 * dt * speed:
+            return max(1, math.ceil(dt / self.impact_dt))
+        return 1
 
     def pre_substep(self, model: mujoco.MjModel, data: mujoco.MjData, action: np.ndarray) -> None:
         ball_bid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "golf_ball")
@@ -505,6 +529,9 @@ class GolfDriveEvent(BaseOlympicEvent):
                 landed = True
             elif not model.geom(other).name.startswith("tee_cup_"):
                 self.record_foul("ILLEGAL_STRIKE_FOUL", "Only the clubhead may strike the ball")
+        if touching:
+            self._contact_time_s += model.opt.timestep
+            self._contact_substeps += 1
         if touching and not self._club_contact:
             if self.struck:
                 self.record_foul("DOUBLE_HIT_FOUL", "Clubhead contacted the ball again")
@@ -602,6 +629,8 @@ class GolfDriveEvent(BaseOlympicEvent):
             fouls=list(self.fouls),
             metrics={
                 "strike_time": self.strike_time,
+                "club_ball_contact_ms": round(1000 * self._contact_time_s, 5),
+                "club_ball_contact_steps": self._contact_substeps,
                 "max_club_turf_penetration_mm": round(float(self._max_club_turf_mm), 3),
                 "max_club_ball_penetration_mm": round(float(self._max_club_ball_mm), 3),
                 "impact_club_speed_mps": round(self.impact_club_speed, 3),

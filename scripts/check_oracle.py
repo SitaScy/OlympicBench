@@ -29,6 +29,8 @@ def check_oracle(event: str, schedule: str, directory: Path) -> None:
             )
             if a["valid"]:
                 assert 0 < m["smash_factor"] <= 1.48
+                assert 0 < m["max_club_ball_penetration_mm"] < 5
+                assert m["club_ball_contact_steps"] >= 10
                 assert m["max_club_turf_penetration_mm"] < 10.0
                 assert abs(m["impact_xy"][1]) <= 12
                 carries.append(a["raw_score"])
@@ -37,13 +39,13 @@ def check_oracle(event: str, schedule: str, directory: Path) -> None:
         assert metrics["success"] == qualified
         assert metrics["reward"] == float(qualified)
         assert qualified, metrics
+        assert any(a["seed"] != 0 and a["valid"] and a["raw_score"] >= 80 for a in attempts)
         return
     if event != "hurdles-110m":
         assert metrics["success"], metrics
         return
 
-    # For hurdles, check the scoring contract even on platforms where the
-    # controller fails to repeat its best macOS trajectory.
+    # Both schedules must qualify. At least one public run must clear all bars.
     times = []
     for a in attempts:
         m = a["metrics"]
@@ -57,11 +59,9 @@ def check_oracle(event: str, schedule: str, directory: Path) -> None:
     qualified = len(times) >= 3 and min(times) <= 16.0
     assert metrics["success"] == qualified
     assert metrics["reward"] == float(qualified)
+    assert qualified, metrics
     if schedule == "public":
-        assert qualified, metrics
         assert any(a["valid"] and a["metrics"]["hurdles_cleared"] == 5 for a in attempts)
-    elif not qualified:
-        print(f"::warning::Hurdles oracle did not qualify on the {schedule} schedule")
 
 
 if __name__ == "__main__":

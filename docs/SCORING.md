@@ -1,6 +1,6 @@
 # OlympicBench — Development calibration
 
-Generated: `2026-12-14 00:21:11Z`
+Generated: `2026-12-14 00:34:53Z`
 Total registered events: **19** (Unitree G1 43-DoF full-body humanoid, 5 seeds per event, standard mode, local in-process runs, public seeds).
 
 ## Per-Event 3-Tier Baseline Results vs. Historical Reference Marks
@@ -12,10 +12,10 @@ Total registered events: **19** (Unitree G1 43-DoF full-body humanoid, 5 seeds p
 | `cycling` *Track Cycling TT (60m G1-scaled)* | cycling | s | 0 pts | 12.20s (453, BRONZE, 5/5) | **7.08s** (**868**, GOLD, 4/5, μ=7.34±0.29s, CoT=0.62) | 16.886 s (250m) / 55.433 s (1km) *(OR: 16.886 s (250m standing start))* | 87.6% / 103.7% |
 | `discus_throw` *Discus Throw (Men 2.0 kg / Women 1.0 kg)* | throwing | m | 0 pts | 2.46m (429, BRONZE, 5/5) | **14.22m** (**897**, GOLD, 5/5, μ=13.96±0.22m, CoT=10.60) | 75.56 m *(OR: 70.00 m)* | 18.8% / 26.4% |
 | `freestyle_skiing` *Freestyle Skiing Big Air (G1-scaled ramp)* | winter | pts | 0 pts | 48.41pts (470, BRONZE, 5/5) | **85.96pts** (**871**, GOLD, 5/5, μ=82.77±2.36pts, CoT=0.35) | Simulation rubric only | Simulation rubric only |
-| `golf_drive` *Golf Long Drive (carry on a 24 m wide fairway)* | precision | m | 0 pts | 31.73m (409, BRONZE, 5/5) | **82.52m** (**663**, SILVER, 5/5, μ=59.90±25.03m, CoT=5.83) | 390.4 m (427 yd) *(OR: 302.7 m (331 yd))* | 25.8% / 36.1% |
+| `golf_drive` *Golf Long Drive (carry on a 24 m wide fairway)* | precision | m | 0 pts | 32.60m (413, BRONZE, 5/5) | **87.41m** (**687**, SILVER, 5/5, μ=83.84±3.13m, CoT=6.28) | 390.4 m (427 yd) *(OR: 302.7 m (331 yd))* | 27.3% / 38.3% |
 | `hammer_throw` *Hammer Throw (Men 7.26 kg / Women 4 kg)* | throwing | m | 0 pts | 5.68m (520, BRONZE, 5/5) | **14.84m** (**914**, GOLD, 5/5, μ=12.85±1.06m, CoT=17.43) | 86.74 m *(OR: 84.80 m)* | 17.1% / 24.0% |
 | `high_jump` *High Jump* | jumping | m | 0 pts | 0.57m (511, BRONZE, 5/5) | **0.96m** (**903**, GOLD, 5/5, μ=0.89±0.05m, CoT=3.51) | 2.45 m *(OR: 2.39 m)* | 39.2% / 55.0% |
-| `hurdles_110m` *110m Hurdles (22m / 5 hurdles, G1-scaled)* | track | s | 0 pts | 28.11s (387, PARTICIPANT, 5/5) | **10.45s** (**888**, GOLD, 5/5, μ=15.59±2.76s, CoT=1.95) | 12.80 s *(OR: 12.91 s)* | 32.7% / 38.8% |
+| `hurdles_110m` *110m Hurdles (22m / 5 hurdles, G1-scaled)* | track | s | 0 pts | 28.11s (387, PARTICIPANT, 5/5) | **10.45s** (**888**, GOLD, 5/5, μ=15.52±2.70s, CoT=1.95) | 12.80 s *(OR: 12.91 s)* | 32.7% / 38.8% |
 | `javelin_throw` *Javelin Throw (Men 800 g / Women 600 g)* | throwing | m | 0 pts | 2.13m (482, BRONZE, 5/5) | **4.93m** (**876**, GOLD, 5/5, μ=4.50±0.40m, CoT=8.28) | 98.48 m *(OR: 92.97 m)* | 5.0% / 7.0% |
 | `long_jump` *Long Jump* | jumping | m | 0 pts | 0.79m (488, BRONZE, 5/5) | **1.81m** (**886**, GOLD, 4/5, μ=1.71±0.10m, CoT=2.75) | 8.95 m *(OR: 8.90 m)* | 20.3% / 28.4% |
 | `pole_vault` *Pole Vault* | jumping | m | 0 pts | 0.88m (647, BRONZE, 4/5) | **1.01m** (**858**, GOLD, 5/5, μ=0.99±0.02m, CoT=3.90) | 6.31 m *(OR: 6.25 m)* | 15.9% / 22.3% |
@@ -34,5 +34,5 @@ These are sums of best scores, including below-pass scores. The archived v1 lead
 | Tier | 10-Event Athletics Decathlon Pts | 19-Event Full Olympics All-Around Pts |
 | :--- | :---: | :---: |
 | `NullPolicy` | 0.0 | 0.0 |
-| `NaivePolicy` | 4906.0 | 9057.0 |
-| `ReferencePolicy` | **8829.2** | **16432.8** |
+| `NaivePolicy` | 4906.0 | 9061.4 |
+| `ReferencePolicy` | **8829.2** | **16457.3** |

@@ -50,23 +50,26 @@ class NaivePolicy(AthletePolicy):
         back = self.helper.set_joints(
             finish,
             {
-                "waist_yaw_joint": -0.78,
-                "right_shoulder_roll_joint": -1.03,
-                "right_shoulder_yaw_joint": -0.52,
-                "right_shoulder_pitch_joint": 0.045,
+                "waist_yaw_joint": -0.888,
+                "right_shoulder_roll_joint": -1.086,
+                "right_shoulder_yaw_joint": -0.568,
+                "right_shoulder_pitch_joint": 0.068,
                 "right_wrist_yaw_joint": -0.80,
-                "right_wrist_pitch_joint": -0.07,
+                "right_wrist_pitch_joint": -0.111,
             },
         )
         follow = self.helper.set_joints(
             finish,
             {
-                "waist_yaw_joint": 0.632,
-                "right_shoulder_roll_joint": 1.123,
-                "right_shoulder_yaw_joint": 0.642,
-                "right_shoulder_pitch_joint": 0.045,
+                "waist_yaw_joint": 0.647,
+                "right_shoulder_roll_joint": 1.161,
+                "right_shoulder_yaw_joint": 0.543,
+                "right_shoulder_pitch_joint": 0.068,
                 "right_wrist_yaw_joint": 0.86,
-                "right_wrist_pitch_joint": -0.117,
+                "right_wrist_pitch_joint": -0.119,
+                "waist_pitch_joint": 0.076,
+                "waist_roll_joint": 0.02,
+                "right_wrist_roll_joint": 0.061,
             },
         )
 

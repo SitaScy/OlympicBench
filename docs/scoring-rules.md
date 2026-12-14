@@ -18,6 +18,10 @@ Run `python scripts/build_report.py --skip-videos --workers 4` in a source insta
 
 ### Golf impact resolution
 
-The reference drive on public seed 0 carries 82.5188 m at the benchmark's 2 ms step. The clubhead moves about 53 mm in one step at impact. Its maximum computed overlap with the 42.7 mm ball is 49.793 mm. This triggers a warning even though the measured speed ratio (1.4493) is below the 1.48 limit. The independent turf collision is much smaller (1.156 mm).
+At 28 m/s a clubhead moves 56 mm during one nominal physics interval, farther than the ball diameter. The event checks the gap and relative speed, including rotation, and subdivides nearby steps to at most 15.625 μs. Control remains at 50 Hz. All contact, integrity and mechanical work checks run at the integration rate. The MuJoCo contact time constant and damping ratio are 0.0015 s and 0.08. These are simulation parameters, pending physical validation. The 1.48 launch speed ratio and 35/65 mm warning and disqualification thresholds are unchanged.
 
-Run `python scripts/check_golf_resolution.py` to repeat the same five drives while varying the integration step only between 720 and 800 ms. On macOS with MuJoCo 4.1.0, seed 0 carries 65.5156 m with 1 ms steps in this window. The 0.5 and 0.25 ms runs violate the stance rule. The window includes both the strike and early recovery. These diagnostics do not count toward the benchmark grade. The current silver result is sensitive to the contact solver and should not be used as evidence of real-world carry distance.
+Run `python scripts/check_golf_resolution.py` to vary the outer integration interval around impact and early recovery, 720–800 ms after the initial half-second at address. An independent check halves the contact step. These diagnostics do not count toward the benchmark grade. Inspect both validity and landing position, since a golfer can lose balance after the ball has left the club.
+
+### Additional perturbations
+
+Run `python scripts/check_robustness.py golf_drive` or `python scripts/check_robustness.py hurdles_110m` in a source install. Each run evaluates the same 50 nonzero seeds in order. Grade ten separate groups of five under the original pass rule. Report both the individual silver count and the number of passing groups. The public seed, CI salt, and extra perturbations measure different things. In particular, the salted CI schedule includes unchanged seed 0.

@@ -44,6 +44,8 @@ jobs:
         run: .venv/bin/pytest -q tests/core tests/replay
       - name: High jump oracle on the five public seeds
         run: .venv/bin/pytest -q tests/events/test_high_jump.py
+      - name: Golf contact resolution and control clock
+        run: .venv/bin/pytest -q tests/events/test_golf_drive.py -k 'resolution or refinement or refined'
       - name: Baselines on one event
         run: .venv/bin/olympics verify --event long_jump
 

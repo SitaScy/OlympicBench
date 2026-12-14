@@ -88,6 +88,30 @@ _REALIGN = {
     "waist_p": 0.10971,
 }
 
+# Once the runner has settled into the lane, increase the lateral velocity
+# correction to damp the side-to-side motion from successive impacts.
+_CRUISE = {
+    **_REALIGN,
+    "vx_des": 3.22026,
+    "x_push": 0.1735,
+    "z_run": 0.56125,
+    "freq": 2.86279,
+    "k_vy": 0.04669,
+    "k_ry": 0.3672,
+    "k_p_td": 0.17776,
+    "k_p_st": 0.21472,
+    "k_d_td": 0.01392,
+    "k_d_st": 0.04656,
+    "k_r_st": 0.13904,
+    "k_dr_st": 0.03556,
+    "k_yaw": 0.28992,
+    "sw_width": 0.02375,
+    "ank_push": 0.16091,
+    "k_rx": 0.1516,
+    "k_vx": 0.05239,
+    "waist_p": 0.10618,
+}
+
 _STRIDE = {
     **_RUN_UP,
     "vx_des": 3.46281,
@@ -316,6 +340,8 @@ class ReferencePolicy(AthletePolicy):
             self._gait = _SOFT_LANDING if pitch < 0.10 else _RECOVERY
         self._approach(d_h, y_pos, yaw, pitch, float(vx_w), float(vy_w))
         p = self._gait
+        if p is _REALIGN and float(obs["finish_dist"][0]) <= 12.0:
+            p = _CRUISE
 
         self._wx_f = 0.65 * self._wx_f + 0.35 * float(wx)
         self._wy_f = 0.65 * self._wy_f + 0.35 * float(wy)
@@ -442,10 +468,14 @@ class ReferencePolicy(AthletePolicy):
         recovering = self._gait is _RECOVERY or self._gait is _SOFT_LANDING
         on_time = -0.10 <= phase_error <= 0.025 and not recovering
         in_stride = on_time and self._gait is _STRIDE and abs(y) < 0.32 and abs(yaw) < 0.28
+        # With lateral drift the first landing needs more forward lean to
+        # keep the supporting foot under the runner.
+        drifting = self._gait is _RUN_UP and abs(vy) >= 0.12
+        min_pitch = 0.065 if drifting else 0.03
         balanced = (
             abs(y) < 0.20
             and abs(yaw) < 0.25
-            and 0.03 < pitch < 0.12
+            and min_pitch < pitch < 0.12
             and vx < 2.52
             and abs(phase_error) < 0.07
         )
@@ -460,8 +490,9 @@ class ReferencePolicy(AthletePolicy):
         self.phase = (0.5 if self._lead == "right" else 0.0) + 0.043
         # The first takeoff is sensitive to lateral drift from the start.
         # Reserve the longer flight for a steady approach.
-        if self._gait is _RUN_UP and abs(vy) >= 0.12:
-            self._swing = _UPRIGHT_FRAMES if pitch < 0.075 or on_time else _SHORT_FRAMES
+        if drifting:
+            tuck_early = on_time or pitch < 0.075 or abs(vy) > 0.30
+            self._swing = _UPRIGHT_FRAMES if tuck_early else _SHORT_FRAMES
         else:
             self._swing = _FULL_FRAMES if on_time else _SHORT_FRAMES
         self._jump_step = 0

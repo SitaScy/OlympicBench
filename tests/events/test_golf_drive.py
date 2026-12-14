@@ -95,7 +95,9 @@ def test_golf_drive_three_tier_differentiation(_tiers) -> None:
             assert 0 < attempt.metrics["smash_factor"] <= 1.48
             assert attempt.metrics["impact_club_speed_mps"] > 0
             assert attempt.metrics["max_club_turf_penetration_mm"] < 10.0
-            assert 0.0 < attempt.metrics["max_club_ball_penetration_mm"] <= 65.0
+            assert 0.0 < attempt.metrics["max_club_ball_penetration_mm"] < 5.0
+            assert attempt.metrics["club_ball_contact_steps"] >= 10
+            assert 0 < attempt.metrics["club_ball_contact_ms"] < 1
     assert all(a.integrity_ok for a in ref_res.attempts)
 
     assert ref_res.best_raw_score > naive_res.best_raw_score * 1.8
@@ -164,13 +166,56 @@ def test_golf_drive_isolated_subprocess_eval() -> None:
     res = evaluate_event(
         "golf_drive",
         "olympics.events.golf_drive.baselines.reference_policy:ReferencePolicy",
-        seeds=[0],
+        seeds=GolfDriveEvent.META.eval_seeds,
         isolated=True,
     )
-    assert res.valid_attempts == 1
-    assert res.best_raw_score > 20.0
+    assert res.attempts[0].valid
+    assert res.attempts[0].raw_score > 20.0
+    assert passes_event(res)
+    assert sum(a.valid and a.seed != 0 and a.raw_score >= 80 for a in res.attempts) >= 2
     assert 0 < res.attempts[0].metrics["smash_factor"] <= 1.48
     assert all(a.integrity_ok for a in res.attempts)
+
+
+def test_refined_contact_preserves_control_clock_and_checks_each_step():
+    ev = GolfDriveEvent()
+    obs, meta = ev.reset(seed=0)
+    policy = ReferencePolicy()
+    policy.reset(meta)
+    for _ in range(75):
+        obs, done, _ = ev.step(policy.act(obs))
+        assert not done
+        assert ev.model.opt.timestep == ev.META.physics_dt
+        assert ev.data.time == pytest.approx(ev.step_count * ev.META.control_dt, abs=1e-10)
+    assert ev.struck and ev._contact_substeps >= 10
+    assert ev._contact_time_s == pytest.approx(ev._contact_substeps * ev.impact_dt)
+
+
+def test_refinement_restores_timestep_on_error(monkeypatch):
+    ev = GolfDriveEvent()
+    _, meta = ev.reset(seed=0)
+    monkeypatch.setattr(ev, "physics_subdivisions", lambda *_: 4)
+
+    def interrupt(*_):
+        assert ev.model.opt.timestep == pytest.approx(0.0005)
+        raise RuntimeError("interrupted")
+
+    monkeypatch.setattr(ev, "post_substep", interrupt)
+    with pytest.raises(RuntimeError, match="interrupted"):
+        ev.step(np.zeros(meta["action_dim"]))
+    assert ev.model.opt.timestep == ev.META.physics_dt
+
+
+def test_impact_window_and_contact_resolution_converge(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "scripts"))
+    from check_golf_resolution import probe
+
+    standard = probe(0, 1)
+    assert standard["valid"] and standard["carry_m"] >= GolfDriveEvent.META.silver_threshold
+    for row in (probe(0, 2), probe(0, 1, 2)):
+        assert row["valid"] and row["integrity_ok"]
+        assert abs(row["carry_m"] - standard["carry_m"]) < 2
+        assert 0 < row["club_ball_mm"] < 5
 
 
 def test_golf_drive_anti_cheat_nan_guard() -> None:
