@@ -14,6 +14,30 @@ def check_oracle(event: str, schedule: str, directory: Path) -> None:
     assert len(attempts) == metrics["total_attempts"] == 5
     assert [a["seed"] for a in attempts] == [0, 101, 202, 303, 404]
     assert all(a["integrity_ok"] for a in attempts)
+    if event == "golf-drive":
+        carries = []
+        for a in attempts:
+            m = a["metrics"]
+            print(
+                schedule,
+                a["seed"],
+                a["valid"],
+                m["smash_factor"],
+                a["raw_score"],
+                m["max_club_ball_penetration_mm"],
+                m["max_club_turf_penetration_mm"],
+            )
+            if a["valid"]:
+                assert 0 < m["smash_factor"] <= 1.48
+                assert m["max_club_turf_penetration_mm"] < 10.0
+                assert abs(m["impact_xy"][1]) <= 12
+                carries.append(a["raw_score"])
+        assert len(carries) == metrics["valid_attempts"]
+        qualified = len(carries) >= 3 and max(carries) >= 80
+        assert metrics["success"] == qualified
+        assert metrics["reward"] == float(qualified)
+        assert qualified, metrics
+        return
     if event != "hurdles-110m":
         assert metrics["success"], metrics
         return

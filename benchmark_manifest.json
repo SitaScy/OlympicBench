@@ -6,7 +6,7 @@
     "mujoco": "4.1.0",
     "numpy": "2.5.5"
   },
-  "generated_at_utc": "2026-12-13T23:28:32.468921+00:00",
+  "generated_at_utc": "2026-12-14T00:10:30.541531+00:00",
   "humanoid_model": "assets/menagerie/unitree_g1/g1_with_hands.xml",
   "menagerie_commit": "526cc497b73413ecd990200b926be9357c6e6b26",
   "core_sha256": "4416f31e21d4ecd70a2f92c1aeba94f873edf16d9376099cc739a960c51c37f5",
@@ -16,8 +16,8 @@
   "totals": {
     "all": {
       "null": 0.0,
-      "naive": 8822.9,
-      "reference": 16190.1
+      "naive": 9057.01,
+      "reference": 16432.81
     },
     "decathlon": {
       "null": 0.0,
@@ -27,12 +27,12 @@
     "passed_points": {
       "null": 0.0,
       "naive": 0.0,
-      "reference": 15770.22
+      "reference": 16432.81
     },
     "passed_events": {
       "null": 0,
       "naive": 0,
-      "reference": 18
+      "reference": 19
     }
   },
   "certified_human_records": {
@@ -1823,8 +1823,8 @@
         "human_or_display": "302.7 m (331 yd)",
         "paris_2024_gold": "284.4 m (311 yd avg)",
         "course_equiv_wr": 320.0,
-        "pct_of_human_wr": 10.6,
-        "stature_scaled_pct": 14.9,
+        "pct_of_human_wr": 25.8,
+        "stature_scaled_pct": 36.1,
         "beats_human_course_wr": false
       },
       "null": {
@@ -1893,68 +1893,13 @@
         ]
       },
       "naive": {
-        "best": 13.0896,
-        "mean_raw": 10.7736,
-        "std_raw": 1.9158,
-        "pts": 174.53,
-        "mean_pts": 143.65,
-        "std_pts": 25.54,
-        "mean_cot": 2.393,
-        "medal": "PARTICIPANT",
-        "valid": 5,
-        "total": 5,
-        "passed": false,
-        "attempts": [
-          {
-            "seed": 0,
-            "valid": true,
-            "raw": 7.2993,
-            "pts": 97.32,
-            "fouls": [],
-            "integrity_errors": []
-          },
-          {
-            "seed": 101,
-            "valid": true,
-            "raw": 11.313,
-            "pts": 150.84,
-            "fouls": [],
-            "integrity_errors": []
-          },
-          {
-            "seed": 202,
-            "valid": true,
-            "raw": 11.5493,
-            "pts": 153.99,
-            "fouls": [],
-            "integrity_errors": []
-          },
-          {
-            "seed": 303,
-            "valid": true,
-            "raw": 13.0896,
-            "pts": 174.53,
-            "fouls": [],
-            "integrity_errors": []
-          },
-          {
-            "seed": 404,
-            "valid": true,
-            "raw": 10.6167,
-            "pts": 141.56,
-            "fouls": [],
-            "integrity_errors": []
-          }
-        ]
-      },
-      "reference": {
-        "best": 33.9754,
-        "mean_raw": 20.257,
-        "std_raw": 7.835,
-        "pts": 419.88,
-        "mean_pts": 263.47,
-        "std_pts": 93.09,
-        "mean_cot": 2.434,
+        "best": 31.7279,
+        "mean_raw": 19.8275,
+        "std_raw": 8.601,
+        "pts": 408.64,
+        "mean_pts": 261.49,
+        "std_pts": 110.77,
+        "mean_cot": 2.292,
         "medal": "BRONZE",
         "valid": 5,
         "total": 5,
@@ -1963,46 +1908,101 @@
           {
             "seed": 0,
             "valid": true,
-            "raw": 23.2091,
-            "pts": 309.45,
+            "raw": 31.7279,
+            "pts": 408.64,
             "fouls": [],
             "integrity_errors": []
           },
           {
             "seed": 101,
             "valid": true,
-            "raw": 16.2869,
-            "pts": 217.16,
+            "raw": 11.2087,
+            "pts": 149.45,
             "fouls": [],
             "integrity_errors": []
           },
           {
             "seed": 202,
             "valid": true,
-            "raw": 16.5161,
-            "pts": 220.21,
+            "raw": 15.8412,
+            "pts": 211.22,
             "fouls": [],
             "integrity_errors": []
           },
           {
             "seed": 303,
             "valid": true,
-            "raw": 11.2977,
-            "pts": 150.64,
+            "raw": 28.4817,
+            "pts": 379.76,
             "fouls": [],
             "integrity_errors": []
           },
           {
             "seed": 404,
             "valid": true,
-            "raw": 33.9754,
-            "pts": 419.88,
+            "raw": 11.8779,
+            "pts": 158.37,
             "fouls": [],
             "integrity_errors": []
           }
         ]
       },
-      "code_sha256": "f2ba5760d9beae83ac8d02446ca600def7b4b51e21c0df1accaabcf710a35001"
+      "reference": {
+        "best": 82.5188,
+        "mean_raw": 59.9034,
+        "std_raw": 25.0298,
+        "pts": 662.59,
+        "mean_pts": 525.92,
+        "std_pts": 168.19,
+        "mean_cot": 5.825,
+        "medal": "SILVER",
+        "valid": 5,
+        "total": 5,
+        "passed": true,
+        "attempts": [
+          {
+            "seed": 0,
+            "valid": true,
+            "raw": 82.5188,
+            "pts": 662.59,
+            "fouls": [],
+            "integrity_errors": []
+          },
+          {
+            "seed": 101,
+            "valid": true,
+            "raw": 74.0315,
+            "pts": 620.16,
+            "fouls": [],
+            "integrity_errors": []
+          },
+          {
+            "seed": 202,
+            "valid": true,
+            "raw": 15.8412,
+            "pts": 211.22,
+            "fouls": [],
+            "integrity_errors": []
+          },
+          {
+            "seed": 303,
+            "valid": true,
+            "raw": 48.5109,
+            "pts": 492.55,
+            "fouls": [],
+            "integrity_errors": []
+          },
+          {
+            "seed": 404,
+            "valid": true,
+            "raw": 78.6148,
+            "pts": 643.07,
+            "fouls": [],
+            "integrity_errors": []
+          }
+        ]
+      },
+      "code_sha256": "b78aa962a4e4f6c63c9576b949629728600ed210a3ab34e111fd285dc2182a37"
     },
     "hammer_throw": {
       "event_id": "hammer_throw",

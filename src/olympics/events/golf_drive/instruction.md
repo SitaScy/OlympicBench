@@ -16,6 +16,8 @@ Control a full-body 3D **Unitree G1 humanoid (43 DoF, with Dex3 hands)** standin
 3. **`NO_STRIKE_FOUL`**: The ball must be struck cleanly off the tee and complete its first carry landing within `8.0 s`.
 4. Only the clubhead may strike the ball in one continuous contact. A body strike, a second hit or launch speed above 1.48 times the incoming clubhead speed invalidates the drive.
 
+The clubhead collides with the turf. The verifier records club–turf and club–ball penetration separately in millimetres. The 2 ms physics step can produce large overlaps during high-speed strikes. Values over 35 mm generate a warning and values over 65 mm invalidate the attempt. Backspin telemetry is in revolutions per second.
+
 ## Scoring
 - **Raw metric**: Forward fairway carry distance `x` (m) to the ball's first fairway landing impact (higher is better).
 - **Medal thresholds** · Bronze `30.0 m` (400 pts), Silver `80.0 m` (650 pts), Gold `120.0 m` (850 pts), Benchmark anchor `320.0 m` (1000 pts).

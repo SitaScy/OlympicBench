@@ -34,11 +34,15 @@ class NaivePolicy(AthletePolicy):
     def act(self, obs: dict[str, np.ndarray]) -> np.ndarray:
         assert self.helper is not None
         t = float(obs["time"][0])
-        # The swing starts with neutral shoulders and an open right thumb.
+        # Preserve the raised wrist at address and again on the return.
         base = self.helper.set_joints(
             self.helper.stand_action,
-            {"left_shoulder_pitch_joint": 0.0, "right_shoulder_pitch_joint": 0.0,
-             "right_hand_thumb_1_joint": 0.724312},
+            {
+                "left_shoulder_pitch_joint": 0.0,
+                "right_shoulder_pitch_joint": 0.0,
+                "right_hand_thumb_1_joint": 0.724312,
+                "right_wrist_pitch_joint": -0.12,
+            },
         )
         finish = self.helper.set_joints(base, _STANCE)
 
@@ -49,24 +53,26 @@ class NaivePolicy(AthletePolicy):
                 "waist_yaw_joint": -0.78,
                 "right_shoulder_roll_joint": -1.03,
                 "right_shoulder_yaw_joint": -0.52,
-                "right_shoulder_pitch_joint": 0.030,
+                "right_shoulder_pitch_joint": 0.045,
                 "right_wrist_yaw_joint": -0.80,
+                "right_wrist_pitch_joint": -0.07,
             },
         )
         follow = self.helper.set_joints(
             finish,
             {
-                "waist_yaw_joint": 0.66,
-                "right_shoulder_roll_joint": 1.03,
-                "right_shoulder_yaw_joint": 0.62,
-                "right_shoulder_pitch_joint": 0.030,
+                "waist_yaw_joint": 0.632,
+                "right_shoulder_roll_joint": 1.123,
+                "right_shoulder_yaw_joint": 0.642,
+                "right_shoulder_pitch_joint": 0.045,
                 "right_wrist_yaw_joint": 0.86,
+                "right_wrist_pitch_joint": -0.117,
             },
         )
 
         back_t = 0.56
         swing_dur = 0.22
-        ramp_t = 0.06
+        ramp_t = 0.064
         if t < back_t:
             return self.helper.blend(base, back, t / (back_t * 0.85))
         if t < back_t + swing_dur:

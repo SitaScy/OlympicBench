@@ -40,7 +40,7 @@ digest = "sha256:99849287857517f0e4c4ef4acd3f94cf182d619263c0613c636d4257dac61f6
 
 [[tasks]]
 name = "olympicbench/olympics-golf-drive"
-digest = "sha256:4e463f54e39d3ea8d51a9c00ddbef97c666f7ded7275135e17a6f5c90b87e4c5"
+digest = "sha256:8b3a93e87e5ab78ad6615d8d5bd1f6424ad104fc2baae47705df1549283bfd8d"
 
 [[tasks]]
 name = "olympicbench/olympics-hammer-throw"

@@ -11,10 +11,11 @@ import pytest
 
 from olympics.core.recorder import ReplayRecorder
 from olympics.core.runner import evaluate_event, run_attempt
+from olympics.core.scoring import passes_event
 from olympics.events.golf_drive.baselines.naive_policy import NaivePolicy
 from olympics.events.golf_drive.baselines.null_policy import NullPolicy
 from olympics.events.golf_drive.baselines.reference_policy import ReferencePolicy
-from olympics.events.golf_drive.event import GolfDriveEvent
+from olympics.events.golf_drive.event import MAX_SMASH_FACTOR, GolfDriveEvent
 from olympics.sdk import AthletePolicy, G1StandingHelper
 
 
@@ -72,9 +73,7 @@ def _tiers():
     reason="The original medal calibration predates the revised contact and judging rules",
 )
 def test_golf_drive_historical_calibration(_tiers) -> None:
-    _, naive_res, ref_res = _tiers
-    assert naive_res.medal == "BRONZE"
-    assert 400.0 <= naive_res.normalized_score <= 600.0
+    _, _, ref_res = _tiers
     assert ref_res.medal == "GOLD"
     assert 850.0 <= ref_res.normalized_score <= 960.0
 
@@ -86,16 +85,54 @@ def test_golf_drive_three_tier_differentiation(_tiers) -> None:
 
     assert naive_res.valid_attempts >= 4
     assert all(a.integrity_ok for a in naive_res.attempts)
+    assert naive_res.medal == "BRONZE"
+    assert 400.0 <= naive_res.normalized_score <= 600.0
 
     assert ref_res.valid_attempts >= 4
+    assert passes_event(ref_res)
     for attempt in naive_res.attempts + ref_res.attempts:
         if attempt.valid:
             assert 0 < attempt.metrics["smash_factor"] <= 1.48
             assert attempt.metrics["impact_club_speed_mps"] > 0
+            assert attempt.metrics["max_club_turf_penetration_mm"] < 10.0
+            assert 0.0 < attempt.metrics["max_club_ball_penetration_mm"] <= 65.0
     assert all(a.integrity_ok for a in ref_res.attempts)
 
     assert ref_res.best_raw_score > naive_res.best_raw_score * 1.8
     assert ref_res.normalized_score > naive_res.normalized_score > null_res.normalized_score
+
+
+def test_club_starts_clear_and_collides_with_turf():
+    ev = GolfDriveEvent()
+    ev.reset(seed=0)
+    m, d = ev.model, ev.data
+    head = m.geom("clubhead_geom").id
+    floor = m.geom("fairway_turf").id
+    bottom = d.geom_xpos[head, 2] - abs(d.geom_xmat[head].reshape(3, 3)[2]) @ m.geom_size[head]
+    assert bottom > 0.0
+    d.joint("club_freejoint").qpos[2] -= bottom + 0.01
+    mujoco.mj_forward(m, d)
+    assert any({c.geom1, c.geom2} == {head, floor} for c in d.contact)
+    ev.post_substep(m, d)
+    assert ev.judge(m, d).metrics["max_club_turf_penetration_mm"] == pytest.approx(10.0)
+
+
+@pytest.mark.parametrize(("ratio", "foul"), [(1.48, False), (1.4801, True)])
+def test_speed_limit_and_spin_units_at_separation(ratio, foul):
+    ev = GolfDriveEvent()
+    ev.reset(seed=0)
+    m, d = ev.model, ev.data
+    ev.impact_club_speed = 20.0
+    ev._club_contact = True
+    ball = d.joint("ball_freejoint")
+    ball.qpos[:3] = [1, 0, 1]
+    ball.qvel[:] = [20 * ratio, 0, 0, 0, -2 * np.pi, 0]
+    mujoco.mj_forward(m, d)
+    ev.post_substep(m, d)
+    assert ev.launch_backspin_rps == pytest.approx(1.0)
+    assert ev.launch_speed == pytest.approx(20 * ratio)
+    assert MAX_SMASH_FACTOR == 1.48
+    assert any(f.code == "EXCESS_LAUNCH_SPEED" for f in ev.fouls) == foul
 
 
 def test_golf_drive_foul_rules() -> None:

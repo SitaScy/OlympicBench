@@ -54,7 +54,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        event: [long-jump, high-jump, hurdles-110m]
+        event: [long-jump, high-jump, hurdles-110m, golf-drive]
     defaults:
       run:
         working-directory: harbor_tasks/olympics-${{ matrix.event }}
@@ -84,10 +84,8 @@ jobs:
                 "assert all(name == \"lo\" for _, name in socket.if_nameindex())" >> /app/policy.py
               bash /tests/test.sh
               python -I /input/check_oracle.py "${{ matrix.event }}" salted
-              if [ "${{ matrix.event }}" = hurdles-110m ]; then
-                # Record both outcomes. The hurdle controller only cleared all
-                # five barriers on one public seed in development.
-                echo "Hurdles with public seeds"
+              if [ "${{ matrix.event }}" = hurdles-110m ] || [ "${{ matrix.event }}" = golf-drive ]; then
+                echo "${{ matrix.event }} with public seeds"
                 unset OLYMPICS_SEED_SALT
                 bash /tests/test.sh
                 python -I /input/check_oracle.py "${{ matrix.event }}" public

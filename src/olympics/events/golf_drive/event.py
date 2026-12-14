@@ -9,6 +9,7 @@ import numpy as np
 
 from olympics.core.base_event import AttemptResult, BaseOlympicEvent, EventMeta
 from olympics.core.physics_hooks import (
+    G1_FOOT_BODY_NAMES,
     ProjectileAeroHook,
     WindField,
     add_weld_equality,
@@ -323,6 +324,15 @@ class GolfDriveEvent(BaseOlympicEvent):
         head_geom.contype = 8
         head_geom.conaffinity = 8
 
+        # Permit a glancing turf contact, but never swing through the ground.
+        # An explicit pair keeps the club out of the robot's collision group.
+        turf_pair = spec.add_pair()
+        turf_pair.geomname1 = "fairway_turf"
+        turf_pair.geomname2 = "clubhead_geom"
+        turf_pair.condim = 3
+        turf_pair.solref = [0.004, 1.0]
+        turf_pair.friction = [0.35, 0.35, 0.001, 0.0001, 0.0001]
+
         # Brushed silver driver striking face visual insert
         face_vis = club_body.add_geom()
         face_vis.name = "clubhead_face_visual"
@@ -389,6 +399,10 @@ class GolfDriveEvent(BaseOlympicEvent):
             joint_noise_std=j_noise,
             rng=rng,
         )
+        # The generic standing keyframe puts a corner of the lofted head
+        # below the turf. Address the ball with the wrist slightly raised.
+        data.joint("right_wrist_pitch_joint").qpos[0] -= 0.12
+        data.actuator("right_wrist_pitch_joint").ctrl[0] -= 0.12
         mujoco.mj_forward(model, data)
 
         # Snap golf club cleanly to exact right-wrist weld pose before stepping
@@ -412,6 +426,9 @@ class GolfDriveEvent(BaseOlympicEvent):
         self.impact_club_speed = 0.0
         self._ball_geom = model.geom("golf_ball_geom").id
         self._turf = model.geom("fairway_turf").id
+        self._feet = {model.body(name).id for name in G1_FOOT_BODY_NAMES}
+        self._max_club_turf_mm = 0.0
+        self._max_club_ball_mm = 0.0
         self._clubhead_vel = np.zeros(3, dtype=np.float64)
 
         self.struck = False
@@ -464,11 +481,26 @@ class GolfDriveEvent(BaseOlympicEvent):
         touching = False
         landed = False
         for contact in data.contact:
-            if contact.dist > 0 or self._ball_geom not in (contact.geom1, contact.geom2):
+            if contact.dist > 0:
+                continue
+            pair = (contact.geom1, contact.geom2)
+            if self._turf in pair:
+                other = pair[1] if pair[0] == self._turf else pair[0]
+                if other == cgid:
+                    self._max_club_turf_mm = max(self._max_club_turf_mm, -1000 * contact.dist)
+                if model.geom_bodyid[other] in self._feet:
+                    x, y = contact.pos[:2]
+                    if not (
+                        TEE_BOX_X_RANGE[0] <= x <= TEE_BOX_X_RANGE[1]
+                        and TEE_BOX_Y_RANGE[0] <= y <= TEE_BOX_Y_RANGE[1]
+                    ):
+                        self.record_foul("TEE_BOX_FALL_FOUL", "Foot landed outside the tee box")
+            if self._ball_geom not in pair:
                 continue
             other = contact.geom1 if contact.geom2 == self._ball_geom else contact.geom2
             if other == cgid:
                 touching = True
+                self._max_club_ball_mm = max(self._max_club_ball_mm, -1000 * contact.dist)
             elif other == self._turf:
                 landed = True
             elif not model.geom(other).name.startswith("tee_cup_"):
@@ -484,7 +516,7 @@ class GolfDriveEvent(BaseOlympicEvent):
             self.launch_speed = float(np.linalg.norm(ball_vel))
             horiz = float(math.hypot(ball_vel[0], ball_vel[1]))
             self.launch_angle_deg = math.degrees(math.atan2(float(ball_vel[2]), horiz))
-            self.launch_backspin_rps = float(-ball_omega[1])
+            self.launch_backspin_rps = float(-ball_omega[1]) / (2.0 * math.pi)
             if self.launch_speed > MAX_SMASH_FACTOR * self.impact_club_speed:
                 self.record_foul("EXCESS_LAUNCH_SPEED", "Launch speed exceeds the club impact limit")
         self._club_contact = touching
@@ -507,18 +539,6 @@ class GolfDriveEvent(BaseOlympicEvent):
                     "TEE_BOX_FALL_FOUL",
                     f"Athlete left tee box at ({px:.2f}, {py:.2f})",
                 )
-        for site_name in ("left_foot", "right_foot"):
-            sid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_SITE, site_name)
-            if sid >= 0:
-                fpos = data.site_xpos[sid]
-                if fpos[2] < 0.08 and not (
-                    TEE_BOX_X_RANGE[0] <= float(fpos[0]) <= TEE_BOX_X_RANGE[1]
-                    and TEE_BOX_Y_RANGE[0] <= float(fpos[1]) <= TEE_BOX_Y_RANGE[1]
-                ):
-                    self.record_foul(
-                        "TEE_BOX_FALL_FOUL",
-                        f"{site_name} stepped outside tee box at ({fpos[0]:.2f}, {fpos[1]:.2f})",
-                    )
 
         # No grace period: even a low, early bounce ends carry.
         if self.struck and self.impact_pos is None and landed:
@@ -582,6 +602,8 @@ class GolfDriveEvent(BaseOlympicEvent):
             fouls=list(self.fouls),
             metrics={
                 "strike_time": self.strike_time,
+                "max_club_turf_penetration_mm": round(float(self._max_club_turf_mm), 3),
+                "max_club_ball_penetration_mm": round(float(self._max_club_ball_mm), 3),
                 "impact_club_speed_mps": round(self.impact_club_speed, 3),
                 "smash_factor": (
                     round(self.launch_speed / self.impact_club_speed, 4)

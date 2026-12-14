@@ -15,3 +15,9 @@ The verifier measures round-trip action time including IPC. More than five steps
 ## Baseline calibration
 
 Run `python scripts/build_report.py --skip-videos --workers 4` in a source install to regenerate [the three-tier results](SCORING.md), manifest and all 95 reference replays in `artifacts/replays/`. The local run uses standard observations and public unsalted seeds. An event’s reference policy can fail under stricter rules. It is not an automatic pass.
+
+### Golf impact resolution
+
+The reference drive on public seed 0 carries 82.5188 m at the benchmark's 2 ms step. The clubhead moves about 53 mm in one step at impact. Its maximum computed overlap with the 42.7 mm ball is 49.793 mm. This triggers a warning even though the measured speed ratio (1.4493) is below the 1.48 limit. The independent turf collision is much smaller (1.156 mm).
+
+Run `python scripts/check_golf_resolution.py` to repeat the same five drives while varying the integration step only between 720 and 800 ms. On macOS with MuJoCo 4.1.0, seed 0 carries 65.5156 m with 1 ms steps in this window. The 0.5 and 0.25 ms runs violate the stance rule. The window includes both the strike and early recovery. These diagnostics do not count toward the benchmark grade. The current silver result is sensitive to the contact solver and should not be used as evidence of real-world carry distance.
